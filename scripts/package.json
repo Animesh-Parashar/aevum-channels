@@ -6,6 +6,7 @@
   "description": "Gate scripts for Aevum Channels (run against a local anvil fork; never real funds).",
   "scripts": {
     "lifecycle:fork": "tsx lifecycle-fork.ts",
+    "policy:fork": "tsx policy-demo-fork.ts",
     "typecheck": "tsc --noEmit --module nodenext --moduleResolution nodenext --target es2022 --strict --skipLibCheck --types node lifecycle-fork.ts"
   },
   "dependencies": {

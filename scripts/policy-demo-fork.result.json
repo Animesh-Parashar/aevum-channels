@@ -1,0 +1,167 @@
+{
+  "network": "eip155:440050",
+  "forkOf": "https://rpc-test.qday.info",
+  "runId": "1796754713351",
+  "forkBlock": 5217776,
+  "contracts": {
+    "settlement": "0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1",
+    "collector": "0xa2Cf7B5dc30D544416052F98515ca9Fd04d40be4",
+    "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "deployedThisRun": []
+  },
+  "withdrawDelay": 7200,
+  "a_rollbackClaim": {
+    "withPolicy": {
+      "policy": true,
+      "channelId": "0x47c52db2f0761e05293377b53f8a2edf021082fa94f94f214b27b0e1300340f3",
+      "served": "10950",
+      "deposit": "1000000",
+      "rolledBackClaim": {
+        "hash": "0xf4d08132a46ef589952afd286b35ab5f6fe741002463b91c32f57a1841679722",
+        "status": "success",
+        "gasUsed": 80784,
+        "block": 5217778
+      },
+      "rowTotalClaimedAfterRevert": "10950",
+      "onchainTotalClaimedAfterRevert": "0",
+      "reclaim": {
+        "hash": "0xbb8fcfbb1280012570d9ebc75bb58213e8d4691f8b196a4eb140ea5cc399af83",
+        "status": "success",
+        "gasUsed": 80784,
+        "block": 5217779
+      },
+      "rowTotalClaimedAfterRecovery": "10950",
+      "onchainTotalClaimedAfterRecovery": "10950",
+      "initiateWithdraw": {
+        "hash": "0x52a182792666967e1016d3cbc8463c615c024471d5fd1f04cb0f96110d181de0",
+        "status": "success",
+        "gasUsed": 55374,
+        "block": 5217780
+      },
+      "finalizeWithdraw": {
+        "hash": "0x27682ddd38e74e79436713f6e88339f40381c9424b3e404ebed5860238d325e7",
+        "status": "success",
+        "gasUsed": 64205,
+        "block": 5217782
+      },
+      "settle": {
+        "hash": "0xc930e9449b9fb69b93ac960e470a8ab92535903aa8838b435105f2f2f1364e56",
+        "status": "success",
+        "gasUsed": 71379,
+        "block": 5217783
+      },
+      "withdrawnToPayer": "989050",
+      "receiverGot": "10950",
+      "receiverLoss": "0",
+      "decisions": [
+        "deposit.sent: deposit tx journaled (SENT)",
+        "claim.sent: claim tx journaled (SENT)",
+        "deposit.trusted: deposit SENT → TRUSTED (block 5217777)",
+        "claim.trusted: claim SENT → TRUSTED (block 5217778)",
+        "claim.rolled_back: claim TRUSTED → ROLLED_BACK (block 5217778)",
+        "row.lowered: totalClaimed lowered 10950 → 0 (on-chain truth)",
+        "claim.sent: claim tx journaled (SENT)",
+        "claim.triggered: re-claim after ROLLED_BACK: claim(0x47c52db2f0761e05293377b53f8a2edf021082fa94f94f214b27b0e1300340f3) → 0xbb8fcfbb1280012570d9ebc75bb58213e8d4691f8b196a4eb140ea5cc399af83",
+        "withdraw.detected: WithdrawInitiated amount=989050 finalizeAfter=2026-12-08T20:32:13.000Z → row marked withdraw-pending, claiming now",
+        "claim.triggered: WithdrawInitiated: claim(0x47c52db2f0761e05293377b53f8a2edf021082fa94f94f214b27b0e1300340f3) → nothing to claim",
+        "settle.sent: settle tx journaled (SENT)"
+      ]
+    },
+    "upstreamOnly": {
+      "policy": false,
+      "channelId": "0x71cf2fa5aed9cc24732e21564f864a3cf7fefa99e5900e373d47bc51f0a3626b",
+      "served": "10950",
+      "deposit": "1000000",
+      "rolledBackClaim": {
+        "hash": "0xbbb57304692e4166f61c43745b992d6b84f138c95e4c28e13cc169339ad971fa",
+        "status": "success",
+        "gasUsed": 80796,
+        "block": 5217778
+      },
+      "rowTotalClaimedAfterRevert": "10950",
+      "onchainTotalClaimedAfterRevert": "0",
+      "reclaim": null,
+      "rowTotalClaimedAfterRecovery": "10950",
+      "onchainTotalClaimedAfterRecovery": "0",
+      "initiateWithdraw": {
+        "hash": "0xa3d5e4c5de5a58a7207263e729b56b720d296520c0decf57cfcb75725e066060",
+        "status": "success",
+        "gasUsed": 55374,
+        "block": 5217779
+      },
+      "finalizeWithdraw": {
+        "hash": "0x5e1e7d35a80219ac13a1551f8c360cb1442f62e22280e9778e44a1874efb5a66",
+        "status": "success",
+        "gasUsed": 60546,
+        "block": 5217781
+      },
+      "settle": null,
+      "withdrawnToPayer": "1000000",
+      "receiverGot": "0",
+      "receiverLoss": "10950",
+      "decisions": []
+    }
+  },
+  "b_withdrawWatcher": {
+    "upstreamOnly": {
+      "watcher": false,
+      "channelId": "0x712f7ecd21abc98ef27b69f31fedfbd2ed0db6a82910de2c9f708f8184497442",
+      "servedBeforeWithdraw": "2204",
+      "initiateWithdraw": {
+        "hash": "0xd5081e2328afb97a516343e2fc3e61555441afde5793a5243be50c3d9e081278",
+        "status": "success",
+        "gasUsed": 55374,
+        "block": 5217778
+      },
+      "rowMarkedWithdrawPending": false,
+      "watcherTickMs": null,
+      "immediateClaim": null,
+      "nextVoucher": {
+        "status": 200,
+        "reason": null,
+        "charged": "952"
+      },
+      "onchainTotalClaimed": "0",
+      "onchainStateTtlMs": 300000,
+      "decisions": []
+    },
+    "withWatcher": {
+      "watcher": true,
+      "channelId": "0xa4087615282c84d07c528d2260ff741763b6d1a4cfb6615f56f156ae07020f36",
+      "servedBeforeWithdraw": "2204",
+      "initiateWithdraw": {
+        "hash": "0x12a8edbc2cb1d5a6872d5897f772f10a30067be3e674461f990a6b2af06670d1",
+        "status": "success",
+        "gasUsed": 55374,
+        "block": 5217778
+      },
+      "rowMarkedWithdrawPending": true,
+      "watcherTickMs": 32,
+      "immediateClaim": {
+        "hash": "0xd4471e13a2d415cba15e558ecfa0a393c7d446c191872c9ab6cbb6ed61c7f655",
+        "status": "success",
+        "gasUsed": 80796,
+        "block": 5217779
+      },
+      "nextVoucher": {
+        "status": 402,
+        "reason": "invalid_batch_settlement_evm_withdrawal_pending",
+        "charged": null
+      },
+      "onchainTotalClaimed": "2204",
+      "onchainStateTtlMs": 300000,
+      "decisions": [
+        "deposit.sent: deposit tx journaled (SENT)",
+        "withdraw.detected: WithdrawInitiated amount=1000000 finalizeAfter=2026-12-08T20:32:23.000Z → row marked withdraw-pending, claiming now",
+        "claim.sent: claim tx journaled (SENT)",
+        "claim.triggered: WithdrawInitiated: claim(0xa4087615282c84d07c528d2260ff741763b6d1a4cfb6615f56f156ae07020f36) → 0xd4471e13a2d415cba15e558ecfa0a393c7d446c191872c9ab6cbb6ed61c7f655"
+      ]
+    }
+  },
+  "summary": {
+    "rollback": "served 10950: upstream-only lost 10950 (payer withdrew the whole escrow); with policy lost 0 (re-claim 0xbb8fcfbb1280012570d9ebc75bb58213e8d4691f8b196a4eb140ea5cc399af83)",
+    "withdraw": "voucher after initiateWithdraw: upstream-only HTTP 200, with watcher HTTP 402 (invalid_batch_settlement_evm_withdrawal_pending); immediate claim 0xd4471e13a2d415cba15e558ecfa0a393c7d446c191872c9ab6cbb6ed61c7f655"
+  },
+  "stateDir": null,
+  "result": "PASS"
+}
