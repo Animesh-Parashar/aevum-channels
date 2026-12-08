@@ -1,0 +1,31 @@
+{
+  "name": "@aevum-channels/settlement-policy",
+  "version": "0.1.0",
+  "description": "Finality-aware settlement policy for the x402 batch-settlement self-managed server on QDay Aevum (Polygon CDK validium): tx journal + tier reconciler, WithdrawInitiated watcher, status/decision log, provisional credit cap.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+  },
+  "files": ["dist", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@x402/evm": "workspace:*"
+  },
+  "peerDependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "viem": "^2.21.0",
+    "vitest": "^3.0.0"
+  }
+}
