@@ -116,11 +116,22 @@ export function TxTable({ txs, empty = 'No transactions yet.' }: { txs: OnchainT
           ) : (
             txs.map((t) => (
               <tr key={t.hash}>
-                <td>{t.kind}</td>
+                <td>
+                  {t.kind}
+                  {t.label && t.label !== t.kind && <span className="small muted tx-label">{t.label}</span>}
+                </td>
                 <td><TxLink tx={t} /></td>
-                <td className="r num">{formatInt(t.gasUsed)}</td>
-                <td>{t.tier ? <Badge tone={tierTone(t.tier)}>{t.tier}</Badge> : '—'}</td>
-                <td className="r num">{formatInt(t.block)}</td>
+                <td className="r num">{t.tier === 'pending' ? <span className="muted">pending</span> : formatInt(t.gasUsed)}</td>
+                <td>
+                  {t.tier ? <Badge tone={tierTone(t.tier)}>{t.tier}</Badge> : '—'}
+                  {t.status === 'reverted' && (
+                    <>
+                      {' '}
+                      <Badge tone="alert">reverted</Badge>
+                    </>
+                  )}
+                </td>
+                <td className="r num">{t.block ? formatInt(t.block) : '—'}</td>
               </tr>
             ))
           )}
@@ -144,6 +155,9 @@ export function ChainTiers({ chain }: { chain?: ChainInfo }) {
         <Row k="Finalized block">{formatInt(chain?.finalizedBlock)}</Row>
         <Row k="Virtual lag">{formatSeconds(chain?.lagSeconds?.virtual)}</Row>
         <Row k="Verified lag">{formatSeconds(chain?.lagSeconds?.verified)}</Row>
+        <Row k="Tier source" hint="cdk: zkEVM batch RPCs · tags: safe/finalized block tags (anvil forks) · depth: confirmations">
+          {chain?.mode ?? '—'}
+        </Row>
       </dl>
     </div>
   )

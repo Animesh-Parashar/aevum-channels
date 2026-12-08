@@ -14,6 +14,7 @@ const silentLive = (): Transport => ({
   mock: false,
   getConfig: () => new Promise(() => {}),
   getStatus: () => new Promise(() => {}),
+  getBench: () => new Promise(() => {}),
   subscribe: (_e, onConn) => (onConn('connecting'), () => {}),
   post: async () => ({ httpStatus: 404, body: { ok: false, error: 'Not Found' } }),
   probeQuote: async () => ({ httpStatus: 0 }),

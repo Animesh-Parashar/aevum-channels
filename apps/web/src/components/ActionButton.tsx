@@ -42,6 +42,7 @@ export function ActionButton({
   onResult,
   variant = 'primary',
   describedBy,
+  renderResult,
 }: {
   action: DemoAction
   body?: unknown
@@ -49,6 +50,8 @@ export function ActionButton({
   onResult?: (r: PostResult) => void
   variant?: 'primary' | 'secondary' | 'danger'
   describedBy?: string
+  /** Extra, action-specific rendering of the server's `result` object. */
+  renderResult?: (r: PostResult) => React.ReactNode
 }) {
   const { post, disabled, unavailable } = useContext(DemoContext)
   const [busy, setBusy] = useState(false)
@@ -72,6 +75,7 @@ export function ActionButton({
       </button>
       <div aria-live="polite" className="action-result">
         {res && <ResultLine res={res} />}
+        {res && renderResult?.(res)}
       </div>
     </div>
   )
@@ -82,4 +86,16 @@ export function DemoDisabledNote() {
   const { disabled } = useContext(DemoContext)
   if (!disabled) return null
   return <p className="note">Demo controls are disabled on this server (DEMO_CONTROLS is off). The page still shows live state.</p>
+}
+
+/** On the public testnet every control sends a real transaction; say so once, above the steps. */
+export function TestnetControlsNote({ mode }: { mode?: string }) {
+  const { disabled } = useContext(DemoContext)
+  if (disabled || mode !== 'testnet') return null
+  return (
+    <p className="note note-warn">
+      These controls act on <strong>QDay Aevum testnet</strong>: claim, settle, withdrawal, refund and the first request of a run send real transactions that spend test gas and
+      tUSD8.
+    </p>
+  )
 }

@@ -83,6 +83,7 @@ ch = {
   accepted: '0',
   signedCeiling: '0',
   escrow: DEPOSIT.toString(),
+  deposited: DEPOSIT.toString(),
   claimed: { trusted: '0', virtual: '0', verified: '0' },
   atRisk: '0',
   outstanding: '0',
@@ -110,6 +111,7 @@ for (let i = 1; i <= 300; i++) {
   run.push(ev(25, { type: 'request', data: { at: 0, channelId, status: 200, charged: charged.toString(), cumulative: cumulative.toString(), signedCeiling: ceiling.toString(), latencyMs } }))
   if (i % 50 === 0) run.push(ev(0, { type: 'status', data: snap() }))
 }
+run.push(ev(10, decision('run.done', 'info', 'agent run done: 300 paid, 0 rejected of 300', { channelId })))
 run.push(retier(dep.data.hash, 'virtual', 300))
 run.push(ev(0, { type: 'status', data: snap() }))
 
@@ -235,7 +237,11 @@ const fixture = {
     'agent/reset-state': { response: { ok: true, message: 'Agent voucher state wiped; the next request recovers the cumulative amount from the server (MOCK).' }, events: [ev(300, decision('agent.reset', 'info', 'Agent local voucher state wiped; it resynchronises from the server on the next request.', { channelId }))] },
     claim: { response: { ok: true, txHash: c1.data.hash, message: 'Claim submitted (MOCK).' }, events: claim },
     settle: { response: { ok: true, txHash: s1.data.hash, message: 'Settle submitted (MOCK).' }, events: settle },
-    'attack/overclaim': { response: { ok: false, error: 'execution reverted: ClaimExceedsCeiling (MOCK)' }, events: overclaim },
+    'attack/overclaim': {
+      response: { ok: true, error: 'ClaimExceedsCeiling', message: 'over-claim refused by the contract: ClaimExceedsCeiling (MOCK)', result: { signedCeiling: '301000', attemptedTotalClaimed: '302000', simulatedRevert: 'ClaimExceedsCeiling' } },
+      events: overclaim,
+    },
+    'deposits/pause': { response: { ok: true, message: 'new deposits are refused with 402 aevum_deposits_paused (MOCK)' }, events: [ev(200, decision('deposits.paused', 'warn', 'operator paused new deposits (MOCK)'))] },
     'fork/rollback-claim': { response: { ok: true, message: 'Snapshot → claim → revert done; watch the reconciler (MOCK).' }, events: rollback },
     'fork/warp': { response: { ok: true, message: 'Fork time advanced by 7300 s (MOCK).' }, events: [] },
     'withdraw/initiate': { response: { ok: true, txHash: wi.data.hash, message: 'initiateWithdraw sent (MOCK).' }, events: withdraw },

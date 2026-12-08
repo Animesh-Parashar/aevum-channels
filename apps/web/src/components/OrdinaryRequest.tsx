@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react'
-import { formatMs } from '../lib/format'
+import { formatInt, formatMs } from '../lib/format'
 import type { QuoteProbe } from '../lib/transport'
 import type { RequestEvent } from '../lib/types'
 import { Amount, Badge, MockTag } from './primitives'
@@ -20,7 +20,18 @@ function firstAccept(pr: unknown): Accept | undefined {
 }
 
 /** Step 1: a single 402 → paid round trip, from real request events (plus an optional live probe). */
-export function OrdinaryRequest({ first402, firstPaid, probe }: { first402?: RequestEvent; firstPaid?: RequestEvent; probe: () => Promise<QuoteProbe> }) {
+export function OrdinaryRequest({
+  first402,
+  firstPaid,
+  unpaidProbes,
+  probe,
+}: {
+  first402?: RequestEvent
+  firstPaid?: RequestEvent
+  /** Server count of unpaid 402 probes (they are counted, not streamed as events). */
+  unpaidProbes?: number
+  probe: () => Promise<QuoteProbe>
+}) {
   const [res, setRes] = useState<QuoteProbe>()
   const [busy, setBusy] = useState(false)
   const accept = firstAccept(res?.paymentRequired)
@@ -39,6 +50,14 @@ export function OrdinaryRequest({ first402, firstPaid, probe }: { first402?: Req
             {first402 ? (
               <>
                 <Badge tone="warn">{first402.status} Payment Required</Badge> {first402.reason ?? ''} <span className="muted small">({formatMs(first402.latencyMs)})</span>
+              </>
+            ) : unpaidProbes ? (
+              <>
+                <Badge tone="warn">402 Payment Required</Badge>{' '}
+                <span className="small">
+                  the server has answered <strong className="num">{formatInt(unpaidProbes)}</strong> unpaid probes this way (counted, not streamed; send one below to see the
+                  body)
+                </span>
               </>
             ) : (
               <span className="muted">— (no 402 seen yet)</span>

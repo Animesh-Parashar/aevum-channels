@@ -53,6 +53,6 @@ describe('SettlementMachine', () => {
 
   it('flags paused deposits', () => {
     render(<SettlementMachine channel={channel} depositsPaused />)
-    expect(screen.getByText(/paused by the deadline guard/)).toBeTruthy()
+    expect(screen.getByText(/paused \(deadline guard or operator\)/)).toBeTruthy()
   })
 })

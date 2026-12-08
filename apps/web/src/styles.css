@@ -724,3 +724,95 @@ details summary {
     position: static;
   }
 }
+
+/* ---------- source labels and cost tables (step 5) ---------- */
+.cost {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.tag {
+  font-family: var(--mono);
+  font-size: 0.78em;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: help;
+  white-space: nowrap;
+}
+.tag-R {
+  color: var(--ok);
+}
+.tag-F {
+  color: var(--warn);
+}
+.tag-X {
+  color: var(--ink-2);
+}
+.tag-S {
+  color: var(--alert);
+}
+.steps-gas {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+.steps-gas li span:first-child {
+  color: var(--muted);
+  margin-right: 0.25rem;
+}
+.legend {
+  color: var(--ink-2);
+}
+.sub-box {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.result-facts {
+  margin-top: 0.25rem;
+}
+.tx-label {
+  display: block;
+  line-height: 1.3;
+}
+.decision .msg,
+.result {
+  overflow-wrap: anywhere;
+}
+.table-scroll:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.cost .table thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.cost .table tbody th {
+  white-space: normal;
+}
+.table td.wrap {
+  white-space: normal;
+}
+.sources {
+  margin: 0.5rem 0 0.5rem;
+  padding-left: 1.1rem;
+  color: var(--ink-2);
+}
+/* Contain absolutely positioned descendants (e.g. .sr-only link hints) so wide tables
+   don't widen the document on small screens. */
+.table-scroll,
+.decisions {
+  position: relative;
+}
+.table .empty,
+.table td.muted {
+  white-space: normal;
+}
+.cost .table tbody th {
+  min-width: 9rem;
+}

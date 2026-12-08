@@ -41,7 +41,10 @@ export function ChannelPanel({
       {!channel && <p className="muted small">No channel open yet. Step 3 opens one.</p>}
       <dl className="facts">
         <Row k="Channel id">{channel ? <code className="mono" title={channel.channelId}>{channel.channelId.slice(0, 10)}…{channel.channelId.slice(-6)}</code> : '—'}</Row>
-        <Row k="Deposit (escrow balance)" hint="Channel balance on-chain, as mirrored by the server">
+        <Row k="Deposited" hint="Sum of Deposited events for this channel seen by this server process">
+          {channel && channel.deposited == null ? <span className="small muted">not observed by this process</span> : <Amount value={channel?.deposited} />}
+        </Row>
+        <Row k="Escrow balance" hint="Channel balance on-chain, as mirrored by the server (claims do not reduce it; settle and refund do)">
           <Amount value={channel?.escrow} />
         </Row>
         <Row k="Remaining escrow" hint="balance − claimed">

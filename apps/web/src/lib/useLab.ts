@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import type { ConnState, PostResult, Transport } from './transport'
-import type { ChannelStatus, Decision, DemoAction, LabConfig, LabEvent, LabStatus, OnchainTx, RequestEvent } from './types'
+import type { Bench, ChannelStatus, Decision, DemoAction, LabConfig, LabEvent, LabStatus, OnchainTx, RequestEvent } from './types'
 
 const MAX_REQUESTS = 1000
 const MAX_DECISIONS = 300
+/** Without `run.done`, a run is considered over after this long without request events. */
+const IDLE_END_MS = 60_000
 
 /** A run of the demo agent started from this page; used to count on-chain txs during it. */
 export interface RunWindow {
@@ -16,6 +18,10 @@ export interface RunWindow {
   /** Hashes of txs that appeared while the run was active. */
   during: string[]
   active: boolean
+  /** Browser time (ms) when the run was started from this page. */
+  startedAt: number
+  /** The server's `run.done` decision for this run (its message carries the paid/rejected counts). */
+  done?: Decision
 }
 
 export interface LabState {
@@ -23,6 +29,8 @@ export interface LabState {
   configError?: string
   status?: LabStatus
   statusError?: string
+  bench?: Bench
+  benchError?: string
   conn: ConnState
   requests: RequestEvent[]
   /** Total request events seen (the array is capped). */
@@ -38,6 +46,7 @@ export interface LabState {
 type Action =
   | { t: 'config'; config?: LabConfig; error?: string }
   | { t: 'status'; status?: LabStatus; error?: string }
+  | { t: 'bench'; bench?: Bench; error?: string }
   | { t: 'conn'; conn: ConnState }
   | { t: 'event'; e: LabEvent }
   | { t: 'runStart'; requested: number }
@@ -70,6 +79,16 @@ function trackRun(run: RunWindow | undefined, txs: OnchainTx[]): RunWindow | und
   return during.size === run.during.length ? run : { ...run, during: [...during] }
 }
 
+/** Allowed clock skew between browser and server when matching `run.done` to a run started here. */
+const SKEW_MS = 5000
+
+/** A run ends when the server logs `run.done` (emitted after the agent's last request). */
+function closeRun(run: RunWindow | undefined, decisions: Decision[]): RunWindow | undefined {
+  if (!run || run.done) return run
+  const done = decisions.find((d) => d.type === 'run.done' && d.at >= run.startedAt - SKEW_MS)
+  return done ? { ...run, done, active: false } : run
+}
+
 function reducer(s: LabState, a: Action): LabState {
   switch (a.t) {
     case 'config':
@@ -77,14 +96,20 @@ function reducer(s: LabState, a: Action): LabState {
     case 'status': {
       if (!a.status) return { ...s, statusError: a.error }
       const txs = a.status.onchainTxs ?? s.txs
-      return { ...s, status: a.status, statusError: undefined, txs, decisions: mergeDecisions(s.decisions, a.status.decisions ?? []), run: trackRun(s.run, txs) }
+      const decisions = mergeDecisions(s.decisions, a.status.decisions ?? [])
+      return { ...s, status: a.status, statusError: undefined, txs, decisions, run: closeRun(trackRun(s.run, txs), decisions) }
     }
+    case 'bench':
+      return { ...s, bench: a.bench ?? s.bench, benchError: a.error }
     case 'conn':
       return { ...s, conn: a.conn }
     case 'event': {
       const e = a.e
       if (e.type === 'status') return reducer(s, { t: 'status', status: e.data })
-      if (e.type === 'decision') return { ...s, decisions: mergeDecisions(s.decisions, [e.data]) }
+      if (e.type === 'decision') {
+        const decisions = mergeDecisions(s.decisions, [e.data])
+        return { ...s, decisions, run: closeRun(s.run, [e.data]) }
+      }
       if (e.type === 'tx') {
         const txs = upsertTx(s.txs, e.data)
         return { ...s, txs, run: trackRun(s.run, txs) }
@@ -95,15 +120,16 @@ function reducer(s: LabState, a: Action): LabState {
         let run = s.run
         if (run) {
           run = { ...run, fromIndex: Math.max(0, run.fromIndex - dropped) }
-          const paidInRun = requests.slice(run.fromIndex).filter((r) => r.status === 200).length
-          if (run.active && paidInRun >= run.requested) run = { ...run, active: false }
+          // Fallback for servers without `run.done`: every requested request got an answer.
+          const answered = requests.slice(run.fromIndex).length
+          if (run.active && run.requested > 0 && answered >= run.requested) run = { ...run, active: false }
         }
         return { ...s, requests: requests.slice(dropped), requestCount: s.requestCount + 1, run }
       }
       return s
     }
     case 'runStart':
-      return { ...s, run: { requested: a.requested, before: s.txs.map((t) => t.hash), fromIndex: s.requests.length, during: [], active: true } }
+      return { ...s, run: { requested: a.requested, before: s.txs.map((t) => t.hash), fromIndex: s.requests.length, during: [], active: true, startedAt: Date.now() } }
     case 'runEnd':
       return s.run ? { ...s, run: { ...s.run, active: false } } : s
     case 'unavailable':
@@ -137,6 +163,10 @@ export function useLab(transport: Transport) {
       )
     loadConfig(0)
     refreshStatus()
+    transport.getBench().then(
+      (bench) => !cancelled && dispatch({ t: 'bench', bench }),
+      (err) => !cancelled && dispatch({ t: 'bench', error: String(err instanceof Error ? err.message : err) }),
+    )
     const unsub = transport.subscribe(
       (e) => {
         if (e.type === 'request') lastRequestAt.current = Date.now()
@@ -160,7 +190,7 @@ export function useLab(transport: Transport) {
   useEffect(() => {
     if (!state.run?.active) return
     const id = setInterval(() => {
-      if (lastRequestAt.current && Date.now() - lastRequestAt.current > 15_000) dispatch({ t: 'runEnd' })
+      if (lastRequestAt.current && Date.now() - lastRequestAt.current > IDLE_END_MS) dispatch({ t: 'runEnd' })
     }, 2000)
     return () => clearInterval(id)
   }, [state.run?.active])
@@ -173,7 +203,8 @@ export function useLab(transport: Transport) {
       }
       const res = await transport.post(action, body)
       if (res.httpStatus === 404 || res.httpStatus === 403) {
-        dispatch({ t: 'unavailable', action, all: !action.startsWith('fork/') })
+        // A 404 on a core control means DEMO_CONTROLS is off; fork-only and newer controls just hide themselves.
+        dispatch({ t: 'unavailable', action, all: !action.startsWith('fork/') && action !== 'deposits/pause' })
         if (action === 'agent/run') dispatch({ t: 'runEnd' })
       } else if (action === 'agent/run' && !res.body.ok) {
         dispatch({ t: 'runEnd' })

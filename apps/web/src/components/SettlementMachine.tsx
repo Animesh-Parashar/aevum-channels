@@ -86,7 +86,7 @@ export function SettlementMachine({
         <div className="row">
           <dt>New deposits</dt>
           <dd>
-            {depositsPaused === undefined ? '—' : depositsPaused ? <Badge tone="warn">paused by the deadline guard</Badge> : <Badge tone="ok">accepted</Badge>}
+            {depositsPaused === undefined ? '—' : depositsPaused ? <Badge tone="warn">paused (deadline guard or operator)</Badge> : <Badge tone="ok">accepted</Badge>}
           </dd>
         </div>
         <div className="row">

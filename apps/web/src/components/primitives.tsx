@@ -44,24 +44,34 @@ export function Amount({ value, symbol }: { value: unknown; symbol?: boolean }) 
   )
 }
 
+/** Public QDay Aevum testnet explorer; used for bench receipts, which are testnet txs even when the lab runs on a fork. */
+export const TESTNET_EXPLORER = 'https://explorer-test.qday.info'
+
 /** Honest label for where a transaction lives. */
-export function txOrigin(cfg: LabConfig | undefined, mock: boolean, tx?: Pick<OnchainTx, 'prestaged'>) {
+export function txOrigin(cfg: LabConfig | undefined, mock: boolean, tx?: Pick<OnchainTx, 'prestaged'>, forceTestnet = false) {
   if (mock) return { label: 'mock', linkable: false, title: 'Invented hash from the mock fixture.' }
-  if (tx?.prestaged) return { label: 'pre-staged', linkable: true, title: 'Made before this session (pre-staged by the server).' }
-  if (cfg?.mode === 'fork') return { label: 'local fork', linkable: false, title: 'Exists only on the local anvil fork of Aevum testnet; not on the public explorer.' }
+  if (forceTestnet) return { label: 'testnet', linkable: true, title: 'QDay Aevum testnet transaction (benchmark receipt).' }
+  const fork = cfg?.mode === 'fork'
+  if (tx?.prestaged)
+    return fork
+      ? { label: 'fork · pre-staged', linkable: false, title: 'Made at server boot on the local anvil fork (deploy/funding); not on the public explorer.' }
+      : { label: 'testnet · pre-staged', linkable: !!cfg?.explorer, title: 'Made at server boot (deploy/funding), before this session.' }
+  if (fork) return { label: 'local fork', linkable: false, title: 'Exists only on the local anvil fork of Aevum testnet; not on the public explorer.' }
   return { label: 'testnet', linkable: !!cfg?.explorer, title: 'QDay Aevum testnet transaction.' }
 }
 
-export function TxLink({ hash, tx, full }: { hash?: string; tx?: OnchainTx; full?: boolean }) {
+export function TxLink({ hash, tx, full, forceTestnet }: { hash?: string; tx?: OnchainTx; full?: boolean; forceTestnet?: boolean }) {
   const { config, mock } = useLabCtx()
   const h = hash ?? tx?.hash
   if (!h) return <span className="muted">{DASH}</span>
-  const o = txOrigin(config, mock, tx)
+  const o = txOrigin(config, mock, tx, forceTestnet)
   const text = full ? h : shortHex(h, 10, 8)
+  const explorer = (forceTestnet ? config?.explorer || TESTNET_EXPLORER : config?.explorer)?.replace(/\/$/, '')
+  const href = !forceTestnet && tx?.explorerUrl ? tx.explorerUrl : explorer ? `${explorer}/tx/${h}` : undefined
   return (
     <span className="txlink">
-      {o.linkable && config?.explorer ? (
-        <a href={`${config.explorer.replace(/\/$/, '')}/tx/${h}`} target="_blank" rel="noreferrer" className="mono" title={h}>
+      {o.linkable && href ? (
+        <a href={href} target="_blank" rel="noreferrer" className="mono" title={h}>
           {text}
           <span className="sr-only"> (opens block explorer)</span>
         </a>
@@ -70,7 +80,7 @@ export function TxLink({ hash, tx, full }: { hash?: string; tx?: OnchainTx; full
           {text}
         </code>
       )}{' '}
-      <Badge tone={o.label === 'testnet' ? 'info' : 'neutral'} title={o.title}>
+      <Badge tone={o.label === 'testnet' ? 'info' : o.label === 'local fork' ? 'warn' : 'neutral'} title={o.title}>
         {o.label}
       </Badge>
     </span>

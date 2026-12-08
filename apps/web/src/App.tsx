@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useMemo, useState, type ReactNode } from 'react'
-import { ActionButton, DemoContext, DemoDisabledNote } from './components/ActionButton'
+import { ActionButton, DemoContext, DemoDisabledNote, TestnetControlsNote } from './components/ActionButton'
 import { ChannelPanel } from './components/ChannelPanel'
 import { CostTable } from './components/CostTable'
 import { ChainTiers, DecisionLog, RequestLog, TxTable } from './components/logs'
 import { OrdinaryRequest } from './components/OrdinaryRequest'
-import { AddressLink, Amount, Badge, LabContext, MockTag } from './components/primitives'
+import { AddressLink, Amount, Badge, LabContext, MockTag, TxLink } from './components/primitives'
 import { SettlementMachine } from './components/SettlementMachine'
-import { formatInt, formatMs } from './lib/format'
-import type { Transport } from './lib/transport'
+import { formatInt, formatMs, formatTime } from './lib/format'
+import type { PostResult, Transport } from './lib/transport'
 import type { Decision, OnchainTx } from './lib/types'
 import { pickChannel, useDerived, useLab } from './lib/useLab'
 
@@ -53,6 +53,7 @@ export function App({ transport }: { transport: Transport }) {
   const channel = pickChannel(status, requests, selected)
   const lastDecision = decisions.at(-1)
   const { first402, firstPaid } = useDerived(state)
+  const lastRunDone = [...decisions].reverse().find((d) => d.type === 'run.done')
   const mode = config?.mode
   const fork = mode === 'fork'
 
@@ -63,6 +64,7 @@ export function App({ transport }: { transport: Transport }) {
   }, [run, txs])
   const runRequests = run ? requests.slice(run.fromIndex) : []
   const runPaid = runRequests.filter((r) => r.status === 200).length
+  const runRejected = runRequests.length - runPaid
   const refusedAfterWithdraw = requests.filter((r) => r.status !== 200 && r.reason && /withdraw/i.test(r.reason)).slice(-5)
 
   const demo = useMemo(() => ({ post, disabled: state.demoDisabled, unavailable: state.unavailable }), [post, state.demoDisabled, state.unavailable])
@@ -119,6 +121,7 @@ export function App({ transport }: { transport: Transport }) {
           </div>
           <main id="steps" className="steps">
             <DemoDisabledNote />
+            <TestnetControlsNote mode={mode} />
 
             <Step
               n={1}
@@ -130,7 +133,7 @@ export function App({ transport }: { transport: Transport }) {
                 </p>
               }
             >
-              <OrdinaryRequest first402={first402} firstPaid={firstPaid} probe={() => transport.probeQuote()} />
+              <OrdinaryRequest first402={first402} firstPaid={firstPaid} unpaidProbes={status?.requests?.unpaidProbes} probe={() => transport.probeQuote()} />
             </Step>
 
             <Step
@@ -145,9 +148,17 @@ export function App({ transport }: { transport: Transport }) {
             >
               <dl className="facts facts-grid">
                 <div className="row">
+                  <dt>Deposited</dt>
+                  <dd>
+                    {channel && channel.deposited == null ? <span className="small muted">not observed by this server process</span> : <Amount value={channel?.deposited} />}
+                    <span className="hint">sum of Deposited events</span>
+                  </dd>
+                </div>
+                <div className="row">
                   <dt>Escrow balance</dt>
                   <dd>
                     <Amount value={channel?.escrow} />
+                    <span className="hint">on-chain channel balance</span>
                   </dd>
                 </div>
                 <div className="row">
@@ -182,21 +193,43 @@ export function App({ transport }: { transport: Transport }) {
                 Run {RUN_REQUESTS} paid requests
               </ActionButton>
               <div className="counters" aria-live="polite">
-                <p className="counter">
-                  On-chain transactions during these requests: <strong className="num">{runTxs ? runTxs.length : '—'}</strong>
-                  {runTxs && runTxs.length > 0 && <span className="small muted"> ({runTxs.map((t) => t.kind).join(', ')})</span>}
-                  {run && (
-                    <span className="small muted">
-                      {' '}
-                      · {runPaid} of {run.requested} paid {run.active ? '(running…)' : ''}
-                    </span>
-                  )}
-                </p>
+                {run ? (
+                  <>
+                    <p className="counter">
+                      On-chain transactions during these requests: <strong className="num">{runTxs ? runTxs.length : '—'}</strong>
+                      {runTxs && runTxs.length > 0 && (
+                        <span className="small muted">
+                          {' '}
+                          ({runTxs.map((t) => (t.kind === 'deposit' ? 'deposit opening the channel' : t.kind)).join(', ')})
+                        </span>
+                      )}
+                    </p>
+                    <p className="small">
+                      {run.active ? <Badge tone="info">running</Badge> : <Badge tone="ok">done</Badge>} {runPaid} of {run.requested} paid
+                      {runRejected > 0 ? `, ${runRejected} refused` : ''}
+                      {run.done && (
+                        <>
+                          {' '}
+                          · server: <code className="mono">run.done</code> “{run.done.message}”
+                        </>
+                      )}
+                    </p>
+                  </>
+                ) : lastRunDone ? (
+                  <p className="small">
+                    Last run on this server ({formatTime(lastRunDone.at)}): “{lastRunDone.message}”. Start a run here to count the on-chain transactions it causes.
+                  </p>
+                ) : (
+                  <p className="small muted">No agent run yet.</p>
+                )}
               </div>
               <dl className="facts facts-grid">
                 <div className="row">
-                  <dt>Requests (server count)</dt>
-                  <dd className="num">{formatInt(status?.requests?.total)}</dd>
+                  <dt>Paid-request attempts</dt>
+                  <dd className="num">
+                    {formatInt(status?.requests?.total)}
+                    <span className="hint">requests that carried a payment</span>
+                  </dd>
                 </div>
                 <div className="row">
                   <dt>Paid</dt>
@@ -205,6 +238,13 @@ export function App({ transport }: { transport: Transport }) {
                 <div className="row">
                   <dt>Rejected</dt>
                   <dd className="num">{formatInt(status?.requests?.rejected)}</dd>
+                </div>
+                <div className="row">
+                  <dt>Unpaid 402 probes</dt>
+                  <dd className="num">
+                    {formatInt(status?.requests?.unpaidProbes)}
+                    <span className="hint">first call of each request, before the voucher</span>
+                  </dd>
                 </div>
                 <div className="row">
                   <dt>Latency p50 / p95</dt>
@@ -244,12 +284,12 @@ export function App({ transport }: { transport: Transport }) {
               title="Measured cost vs a per-request baseline"
               lead={
                 <p>
-                  Gas actually used by this session's channel transactions, next to x402's <code>exact</code> scheme, which sends one token transfer per paid request. Only numbers
-                  the server reports are shown.
+                  Gas of a full channel lifecycle, next to x402's <code>exact</code> scheme, which sends one token transfer per paid request. The first table comes from the
+                  benchmark receipts in <code>bench/results</code>; the second from this server session's own transactions. Every number carries its source label.
                 </p>
               }
             >
-              <CostTable txs={txs} paid={status?.requests?.paid} />
+              <CostTable txs={txs} paid={status?.requests?.paid} bench={state.bench} benchError={state.benchError} mode={mode} />
             </Step>
 
             <Step
@@ -262,10 +302,11 @@ export function App({ transport }: { transport: Transport }) {
                 </p>
               }
             >
-              <ActionButton action="attack/overclaim" variant="danger">
+              <ActionButton action="attack/overclaim" variant="danger" renderResult={(r) => <OverclaimResult r={r} />}>
                 Try an over-claim
               </ActionButton>
-              <DecisionLog decisions={decisions} filter={matches(/overclaim|over-claim|ClaimExceedsCeiling|revert/i)} limit={5} label="Over-claim outcome" />
+              <DecisionLog decisions={decisions} filter={matches(/overclaim|over-claim|ClaimExceedsCeiling/i)} limit={5} label="Over-claim outcome" />
+              <TxTable txs={byKinds(txs, ['attack'])} empty={fork ? 'No over-claim transaction sent yet.' : 'On testnet the over-claim is only simulated (eth_call); no transaction is sent.'} />
             </Step>
 
             <Step
@@ -296,7 +337,7 @@ export function App({ transport }: { transport: Transport }) {
                 </ActionButton>
               </div>
               <h3 className="h-small">Policy reaction</h3>
-              <DecisionLog decisions={decisions} filter={matches(/^withdraw\.|claim\.triggered|deposits?\.|deadline|agent\.|refund/i)} limit={8} label="Withdrawal and recovery decisions" />
+              <DecisionLog decisions={decisions} filter={matches(/^withdraw\.|claim\.triggered|deadline|agent\.|refund|run\.done/i)} limit={8} label="Withdrawal and recovery decisions" />
               {refusedAfterWithdraw.length > 0 && (
                 <p className="small">
                   Vouchers refused after withdrawal: <strong className="num">{refusedAfterWithdraw.length}</strong> (latest: “{refusedAfterWithdraw.at(-1)?.reason}”)
@@ -317,6 +358,18 @@ export function App({ transport }: { transport: Transport }) {
             >
               <SettlementMachine channel={channel} settled={status?.receiver?.settled} depositsPaused={status?.depositsPaused} lastDecision={lastDecision} />
               <ChainTiers chain={status?.chain} />
+              <div className="sub-box">
+                <h3 className="h-small">Deposit guard</h3>
+                <p className="small">
+                  New deposits are refused (HTTP 402 <code>aevum_deposits_paused</code>) when the deadline guard trips or the operator pauses them. Vouchers on channels that are
+                  already funded are still served. Currently:{' '}
+                  {status?.depositsPaused === undefined ? '—' : status.depositsPaused ? <Badge tone="warn">paused</Badge> : <Badge tone="ok">accepted</Badge>}
+                </p>
+                <ActionButton action="deposits/pause" body={{ paused: !status?.depositsPaused }} variant="secondary">
+                  {status?.depositsPaused ? 'Resume new deposits' : 'Pause new deposits'}
+                </ActionButton>
+                <DecisionLog decisions={decisions} filter={matches(/^deposits\.|admission\./i)} limit={5} label="Deposit guard decisions" />
+              </div>
               {fork && (
                 <div className="fork-box">
                   <h3 className="h-small">
@@ -327,7 +380,7 @@ export function App({ transport }: { transport: Transport }) {
                     the channel row and claim again.
                   </p>
                   <div className="actions">
-                    <ActionButton action="fork/rollback-claim" variant="danger">
+                    <ActionButton action="fork/rollback-claim" variant="danger" renderResult={(r) => <RollbackResult r={r} />}>
                       Simulate a rolled-back claim
                     </ActionButton>
                     <ActionButton action="fork/warp" body={{ seconds: 7300 }} variant="secondary">
@@ -352,6 +405,97 @@ export function App({ transport }: { transport: Transport }) {
         </footer>
       </DemoContext.Provider>
     </LabContext.Provider>
+  )
+}
+
+const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : undefined)
+
+function OverclaimResult({ r }: { r: PostResult }) {
+  const x = r.body.result
+  if (!x) return null
+  return (
+    <dl className="facts facts-grid result-facts">
+      <div className="row">
+        <dt>Signed ceiling</dt>
+        <dd>
+          <Amount value={str(x.signedCeiling)} />
+        </dd>
+      </div>
+      <div className="row">
+        <dt>Attempted claim</dt>
+        <dd>
+          <Amount value={str(x.attemptedTotalClaimed)} />
+        </dd>
+      </div>
+      <div className="row">
+        <dt>Simulation</dt>
+        <dd>{str(x.simulatedRevert) ? <Badge tone={x.simulatedRevert === 'ClaimExceedsCeiling' ? 'ok' : 'alert'}>reverted: {str(x.simulatedRevert)}</Badge> : '—'}</dd>
+      </div>
+      <div className="row">
+        <dt>Sent tx</dt>
+        <dd>
+          {r.body.txHash ? (
+            <>
+              <TxLink hash={r.body.txHash} /> {str(x.receiptStatus) && <Badge tone={x.receiptStatus === 'reverted' ? 'ok' : 'alert'}>{str(x.receiptStatus)}</Badge>}
+              {str(x.gasUsed) && <span className="small muted"> gas {formatInt(x.gasUsed)}</span>}
+            </>
+          ) : (
+            <span className="small muted">not sent (simulation only)</span>
+          )}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
+function RollbackResult({ r }: { r: PostResult }) {
+  const x = r.body.result as
+    | { rolledBackClaims?: string[]; reclaimTxs?: string[]; rowsBefore?: { id: string; totalClaimed?: string }[]; onchainAfterRevert?: { id: string; totalClaimed?: string }[]; rowsAfter?: { id: string; totalClaimed?: string }[] }
+    | undefined
+  if (!x) return null
+  const ids = (x.rowsBefore ?? []).map((row) => row.id)
+  const find = (list: { id: string; totalClaimed?: string }[] | undefined, id: string) => list?.find((row) => row.id === id)?.totalClaimed
+  return (
+    <div className="result-facts">
+      <p className="small">
+        Rolled back: {(x.rolledBackClaims ?? []).length ? x.rolledBackClaims!.map((h) => <TxLink key={h} hash={h} />) : '—'} · Re-claimed:{' '}
+        {(x.reclaimTxs ?? []).length ? x.reclaimTxs!.map((h) => <TxLink key={h} hash={h} />) : 'none'}
+      </p>
+      {ids.length > 0 && (
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Channel</th>
+                <th scope="col" className="r">Server row before</th>
+                <th scope="col" className="r">On-chain after revert</th>
+                <th scope="col" className="r">Server row after</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ids.map((id) => (
+                <tr key={id}>
+                  <td>
+                    <code className="mono" title={id}>
+                      {id.slice(0, 10)}…
+                    </code>
+                  </td>
+                  <td className="r">
+                    <Amount value={find(x.rowsBefore, id)} symbol={false} />
+                  </td>
+                  <td className="r">
+                    <Amount value={find(x.onchainAfterRevert, id)} symbol={false} />
+                  </td>
+                  <td className="r">
+                    <Amount value={find(x.rowsAfter, id)} symbol={false} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   )
 }
 

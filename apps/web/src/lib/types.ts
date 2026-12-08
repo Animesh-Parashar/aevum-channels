@@ -17,9 +17,10 @@ export interface LabConfig {
   receiverAuthorizer?: string
   facilitator?: string
   price?: { max?: string; decimals?: number; symbol?: string }
-  policy?: { withdrawDelay?: number; claimIntervalSecs?: number; settleIntervalSecs?: number }
-  /** Not in API.md yet (optional): false when DEMO_CONTROLS is off. */
+  policy?: { withdrawDelay?: number; claimIntervalSecs?: number; settleIntervalSecs?: number; provisionalCap?: string | null }
+  /** false when DEMO_CONTROLS is off. */
   demoControls?: boolean
+  agent?: { payer?: string | null; payerAuthorizer?: string | null }
 }
 
 export type TxState = 'SENT' | 'TRUSTED' | 'VIRTUAL' | 'VERIFIED' | 'DROPPED' | 'ROLLED_BACK' | 'FAILED'
@@ -30,6 +31,8 @@ export interface ChannelStatus {
   accepted?: string
   signedCeiling?: string
   escrow?: string
+  /** Sum of Deposited events seen by this server process; null when none were observed (e.g. after a restart). */
+  deposited?: string | null
   claimed?: { trusted?: string; virtual?: string; verified?: string }
   atRisk?: string
   outstanding?: string
@@ -54,8 +57,12 @@ export interface OnchainTx {
   tier?: string
   block?: number
   explorerUrl?: string
-  /** Not in API.md yet (optional): true when the tx was made before this session (pre-staged). */
+  /** Unix seconds. */
+  at?: number
+  /** true for deploy/funding txs made at server boot (before this session). */
   prestaged?: boolean
+  label?: string
+  status?: 'success' | 'reverted' | string
 }
 
 export interface ChainInfo {
@@ -64,6 +71,7 @@ export interface ChainInfo {
   verifiedBatch?: number
   finalizedBlock?: number
   lagSeconds?: { virtual?: number; verified?: number }
+  mode?: 'cdk' | 'tags' | 'depth' | string
 }
 
 export interface RequestStats {
@@ -72,6 +80,7 @@ export interface RequestStats {
   rejected?: number
   p50ms?: number
   p95ms?: number
+  unpaidProbes?: number
 }
 
 export interface LabStatus {
@@ -83,6 +92,7 @@ export interface LabStatus {
   chain?: ChainInfo
   requests?: RequestStats
   onchainTxs?: OnchainTx[]
+  provisionalCap?: string | null
 }
 
 export interface RequestEvent {
@@ -101,6 +111,7 @@ export interface DemoResponse {
   txHash?: string
   message?: string
   error?: string
+  result?: Record<string, unknown>
 }
 
 export type LabEvent =
@@ -119,3 +130,46 @@ export type DemoAction =
   | 'attack/overclaim'
   | 'fork/rollback-claim'
   | 'fork/warp'
+  | 'deposits/pause'
+
+// ---- GET /api/bench (bench/results/*.json as-is) ----
+
+export type BenchLabel = 'testnet-receipt' | 'fork-measured' | 'extrapolated' | 'SAMPLE-NOT-MEASURED' | string
+
+export interface BenchStep {
+  gasUsed: number | null
+  txCount: number
+  label: BenchLabel
+  txHashes?: string[]
+  function?: string
+  note?: string
+}
+
+export interface BenchChannel {
+  label: BenchLabel
+  sample?: boolean
+  description?: string
+  measuredOn?: { network?: string; forkBlock?: number | null; contract?: string; commit?: string; script?: string }
+  measuredAtN?: number[]
+  lockedCapital: { depositBaseUnits: string; pricePerRequestBaseUnits: string; decimals?: number; note?: string }
+  steps: { deposit: BenchStep; topUp?: BenchStep; claim: BenchStep; settle: BenchStep; refundOrWithdraw?: BenchStep }
+  includeRefundInLifecycle?: boolean
+}
+
+export interface BenchStats {
+  n: number
+  min: number
+  median: number
+  max: number
+}
+
+export interface BenchExact {
+  label: BenchLabel
+  summary?: Record<string, BenchStats>
+}
+
+export interface Bench {
+  channel?: BenchChannel[]
+  exact?: BenchExact | null
+  others?: { onchainBaselines?: { label?: BenchLabel; perRequestSummary?: Record<string, BenchStats> } | null }
+}

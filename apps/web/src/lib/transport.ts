@@ -4,7 +4,7 @@
  *  - `liveTransport`: the demo server (`/api/*`, proxied by Vite in dev), SSE with auto-reconnect.
  *  - `mockTransport`: replays `src/mock/fixture.json` (open the app with `?mock=1`).
  */
-import type { DemoAction, DemoResponse, LabConfig, LabEvent, LabStatus } from './types'
+import type { Bench, DemoAction, DemoResponse, LabConfig, LabEvent, LabStatus } from './types'
 
 export type ConnState = 'connecting' | 'open' | 'reconnecting' | 'mock'
 
@@ -25,6 +25,8 @@ export interface Transport {
   readonly mock: boolean
   getConfig(): Promise<LabConfig>
   getStatus(): Promise<LabStatus>
+  /** `GET /api/bench`: the measured results behind bench/RESULTS.md. */
+  getBench(): Promise<Bench>
   subscribe(onEvent: (e: LabEvent) => void, onConn: (c: ConnState) => void): () => void
   post(action: DemoAction, body?: unknown): Promise<PostResult>
   probeQuote(): Promise<QuoteProbe>
@@ -53,6 +55,7 @@ export function liveTransport(base = '/api'): Transport {
     mock: false,
     getConfig: () => getJson<LabConfig>(`${base}/config`),
     getStatus: () => getJson<LabStatus>(`${base}/status`),
+    getBench: () => getJson<Bench>(`${base}/bench`),
 
     subscribe(onEvent, onConn) {
       let es: EventSource | undefined
@@ -154,6 +157,7 @@ export interface Fixture {
   config: LabConfig
   status: LabStatus
   quote402: { status: number; paymentRequired: unknown }
+  bench?: Bench
   scripts: Record<string, { response: DemoResponse; events: ScriptEvent[] }>
 }
 
@@ -199,6 +203,10 @@ export function mockTransport(fixture: Fixture, opts: { speed?: number } = {}): 
     mock: true,
     getConfig: async () => structuredClone(fixture.config),
     getStatus: async () => structuredClone(current),
+    getBench: async () => {
+      if (!fixture.bench) throw new Error('the mock fixture has no bench data')
+      return structuredClone(fixture.bench)
+    },
     subscribe(onEvent, onConn) {
       listeners.add(onEvent)
       onConn('mock')
