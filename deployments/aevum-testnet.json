@@ -1,0 +1,31 @@
+{
+  "network": "QDay Aevum testnet",
+  "chainId": 44005,
+  "rpc": "https://rpc-test.qday.info",
+  "explorer": "https://explorer-test.qday.info",
+  "deployedFromCommit": "c9070de",
+  "create2Deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+  "salt": "keccak256(\"aevum-channels/x402-batch-settlement/v1\")",
+  "deployer": "0xe2b40db9b8ef0ceaa329a44eab3c136195755210",
+  "token": {
+    "name": "tUSD8",
+    "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "decimals": 6
+  },
+  "contracts": {
+    "x402BatchSettlement": {
+      "address": "0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1",
+      "deployTx": "0x43c167071cc6006b3e40c00a3bf6788f32cbb676cf0abaa43783abccba7d3192",
+      "block": 5217542,
+      "gasUsed": 2539610
+    },
+    "ERC3009DepositCollector": {
+      "address": "0xa2Cf7B5dc30D544416052F98515ca9Fd04d40be4",
+      "deployTx": "0x70becc59122dd7e5a361a743a47c7d0d1d4c8090b4c349304fb99ea09c8181ba",
+      "block": 5217545,
+      "gasUsed": 319585,
+      "x402BatchSettlement": "0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1"
+    }
+  },
+  "verification": "Explorer source verification is not available on Aevum yet. Runtime bytecode was compared with a local `forge build` of the commit above (evm_version shanghai, solc 0.8.28): identical except for constructor-set immutables; no Cancun opcodes. Reproduce with tools/verify-deployment.py."
+}
