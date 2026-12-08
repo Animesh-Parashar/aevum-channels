@@ -55,3 +55,38 @@ server's; the server never signs vouchers).
   then lets the policy reconciler detect and re-claim; `POST /api/demo/fork/warp` `{ "seconds": 7300 }`.
 
 Responses: `{ "ok": true, "txHash"?: "0x…", "message": "…" }` or `{ "ok": false, "error": "…" }`.
+
+## Additions implemented by apps/server (2026-12-08)
+
+- `GET /api/config` also returns `demoControls: boolean`, `agent: { payer, payerAuthorizer }` (addresses or
+  null) and `policy.provisionalCap` (string or null). On the fork, `network`/`chainId` are the real signing
+  values (`eip155:440050` / `440050`, so nothing signed there replays on testnet) and `explorer` is `""`.
+- `GET /api/status`: the policy `getStatus()` output with `chain`, `requests`, `onchainTxs` merged in, plus
+  `provisionalCap`. `depositsPaused` = policy deadline guard OR operator pause.
+  - `chain` also has `mode` (`cdk` | `tags` | `depth`; anvil forks report `tags`).
+  - `requests.total` counts requests that carried a payment (`paid + rejected`); the unpaid 402 probe the
+    x402 fetch client sends before each payment is counted separately in `requests.unpaidProbes`.
+    `p50ms`/`p95ms` are server-side latencies of paid (200) requests.
+  - `channels[].deposited`: sum of `Deposited` events for the channel seen by this server process (string),
+    or `null` when none were observed (e.g. after a restart).
+  - `onchainTxs[]`: `at` is unix **seconds**; optional `prestaged: true` for deploy/funding txs made at boot;
+    `kind` also takes `deploy`, `fund`, `attack`; optional `label`, `status` (`success`|`reverted`); `tier`
+    becomes `rolled_back` when the policy detects a rolled-back claim.
+- `request` SSE events are emitted only for requests that carried a payment. `reason` is the x402 error
+  string, e.g. `invalid_batch_settlement_evm_withdrawal_pending` (voucher after `initiateWithdraw`),
+  `aevum_deposits_paused`, `aevum_provisional_credit_exhausted`.
+- Decision types emitted by the server in addition to the policy's own: `run.done` (end of
+  `POST /api/demo/agent/run`, message has paid/rejected counts), `attack.overclaim` (message contains the
+  revert name, `ClaimExceedsCeiling`), `deposits.paused` / `deposits.resumed` / `deposits.refused` (a deposit
+  refused with 402), `admission.refused` (P3 cap), `demo.error`, `autosettle.error`. Policy types used by the
+  flows: `claim.rolled_back`, `row.lowered`, `claim.triggered`, `withdraw.detected`, `withdraw.closed`,
+  `deadline.alert`.
+- `POST /api/demo/attack/overclaim` `{ "send"?: boolean }` (fork default: also send the tx) →
+  `{ ok, message, error: "ClaimExceedsCeiling", txHash?, result: { signedCeiling, attemptedTotalClaimed,
+  simulatedRevert, receiptStatus?, gasUsed? } }`; `ok` is true when the contract refused as expected.
+- `POST /api/demo/deposits/pause` `{ "paused": boolean }` → operator pause: new deposits get
+  `402 aevum_deposits_paused` (vouchers on funded channels are still served).
+- `POST /api/demo/fork/rollback-claim` returns `result: { rolledBackClaims, reclaimTxs, rowsBefore,
+  onchainAfterRevert, rowsAfter, decisions }`.
+- `GET /api/bench` → `{ channel: [bench/results/channel-*.json except SAMPLE/schema], exact:
+  bench/results/exact-fork.json, others: { onchainBaselines: bench/results/onchain-baselines.json } }`, as-is.

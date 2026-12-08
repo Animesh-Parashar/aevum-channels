@@ -1,0 +1,33 @@
+{
+  "name": "@aevum-channels/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aevum Channels demo server: x402 batch-settlement resource server + in-process facilitator + finality-aware settlement policy, with lab endpoints and a standalone agent CLI.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "bin": { "aevum-agent": "./src/agent-cli.ts" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "start:fork": "MODE=fork DEMO_CONTROLS=1 node src/main.ts",
+    "agent": "node src/agent-cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aevum-channels/finality": "workspace:*",
+    "@aevum-channels/settlement-policy": "workspace:*",
+    "@x402/core": "workspace:*",
+    "@x402/evm": "workspace:*",
+    "@x402/express": "workspace:*",
+    "@x402/fetch": "workspace:*",
+    "express": "^4.22.3",
+    "viem": "^2.48.11"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

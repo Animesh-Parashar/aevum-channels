@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+/** viem clients plus fork-only helpers (anvil, CREATE2 deploy, funding, snapshots). */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  concat, createPublicClient, createWalletClient, defineChain, encodeAbiParameters, erc20Abi, getContractAddress,
+  http, keccak256, toHex, type Address, type Hex, type PublicClient,
+} from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import { TUSD8_WHALE, type Config } from './config.ts'
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../..')
+const CREATE2_DEPLOYER = '0x4e59b44847b379578588920cA78FbF26c0B4956C' as const
+/** Same salt as contracts/script/DeployAevum.s.sol. */
+export const DEPLOY_SALT = keccak256(toHex('aevum-channels/x402-batch-settlement/v1'))
+
+export type Clients = ReturnType<typeof makeClients>
+
+export function makeClients(cfg: Pick<Config, 'chainId' | 'rpcUrl' | 'mode'>) {
+  const chain = defineChain({
+    id: cfg.chainId,
+    name: cfg.mode === 'fork' ? 'QDay Aevum (local fork)' : 'QDay Aevum testnet',
+    nativeCurrency: { name: 'QDAY', symbol: 'QDAY', decimals: 18 },
+    rpcUrls: { default: { http: [cfg.rpcUrl] } },
+  })
+  const publicClient = createPublicClient({ chain, transport: http(cfg.rpcUrl), pollingInterval: 250 }) as PublicClient
+  const walletFor = (pk: Hex) => createWalletClient({ account: privateKeyToAccount(pk), chain, transport: http(cfg.rpcUrl) })
+  const rpc = <T>(method: string, params: unknown[] = []) => publicClient.request({ method: method as never, params: params as never }) as Promise<T>
+  return { chain, publicClient, walletFor, rpc, rpcUrl: cfg.rpcUrl }
+}
+
+/** Returns the running chain id at `rpcUrl`, or undefined when nothing answers. */
+async function probe(c: Clients): Promise<number | undefined> {
+  try { return await c.publicClient.getChainId() } catch { return undefined }
+}
+
+/**
+ * Fork mode: attach to an anvil already at `rpcUrl`, or spawn
+ * `anvil --fork-url <upstream> --hardfork shanghai --chain-id 440050 --port <port>`.
+ */
+export async function ensureAnvil(cfg: Config, c: Clients): Promise<{ proc?: ChildProcess; started: boolean }> {
+  const id = await probe(c)
+  if (id !== undefined) {
+    if (id !== cfg.chainId) throw new Error(`RPC ${cfg.rpcUrl} has chain id ${id}, expected ${cfg.chainId}`)
+    return { started: false }
+  }
+  if (!cfg.anvilAutostart) throw new Error(`no node at ${cfg.rpcUrl} (ANVIL_AUTOSTART=0)`)
+  const port = new URL(cfg.rpcUrl).port || '8555'
+  const foundryBin = join(process.env.HOME ?? '', '.config/.foundry/bin')
+  const args = ['--fork-url', cfg.forkUpstream, '--hardfork', 'shanghai', '--chain-id', String(cfg.chainId), '--port', port, '--silent']
+  if (process.env.ANVIL_BLOCK_TIME) args.push('--block-time', process.env.ANVIL_BLOCK_TIME)
+  const proc = spawn('anvil', args, { env: { ...process.env, PATH: `${process.env.PATH}:${foundryBin}:${join(process.env.HOME ?? '', '.foundry/bin')}` }, stdio: 'ignore' })
+  let exited = false
+  proc.once('exit', () => (exited = true))
+  proc.once('error', () => (exited = true))
+  for (let i = 0; i < 120 && !exited; i++) {
+    if ((await probe(c)) === cfg.chainId) return { proc, started: true }
+    await new Promise(r => setTimeout(r, 500))
+  }
+  proc.kill()
+  throw new Error('anvil did not start (is foundry installed?)')
+}
+
+function artifact(name: string): Hex {
+  const path = join(REPO, 'contracts/out', `${name}.sol`, `${name}.json`)
+  if (!existsSync(path)) throw new Error(`missing contracts/out/${name}.sol: run \`make build\` at the repo root first`)
+  return JSON.parse(readFileSync(path, 'utf8')).bytecode.object as Hex
+}
+
+/**
+ * Fork only: deploys settlement + collector through the CREATE2 deployer with the production salt
+ * when the configured addresses have no code. Returns deploy tx hashes (empty when already present).
+ */
+export async function ensureDeployed(cfg: Config, c: Clients): Promise<{ label: string; hash: Hex }[]> {
+  const has = async (a: Address) => ((await c.publicClient.getCode({ address: a })) ?? '0x') !== '0x'
+  if ((await has(cfg.settlement)) && (await has(cfg.collector))) return []
+  if (cfg.mode !== 'fork' || !cfg.keys.deployer) throw new Error(`no contract code at ${cfg.settlement} / ${cfg.collector}`)
+  const out: { label: string; hash: Hex }[] = []
+  const settlementInit = artifact('x402BatchSettlement')
+  const settlement = getContractAddress({ opcode: 'CREATE2', from: CREATE2_DEPLOYER, salt: DEPLOY_SALT, bytecode: settlementInit })
+  const collectorInit = concat([artifact('ERC3009DepositCollector'), encodeAbiParameters([{ type: 'address' }], [settlement])])
+  const collector = getContractAddress({ opcode: 'CREATE2', from: CREATE2_DEPLOYER, salt: DEPLOY_SALT, bytecode: collectorInit })
+  if (settlement !== cfg.settlement || collector !== cfg.collector) {
+    throw new Error(`CREATE2 addresses ${settlement}/${collector} differ from configured ${cfg.settlement}/${cfg.collector}`)
+  }
+  const w = c.walletFor(cfg.keys.deployer)
+  for (const [label, address, init] of [['deploy x402BatchSettlement', settlement, settlementInit], ['deploy ERC3009DepositCollector', collector, collectorInit]] as const) {
+    if (await has(address)) continue
+    const hash = await w.sendTransaction({ to: CREATE2_DEPLOYER, data: concat([DEPLOY_SALT, init]), type: 'legacy' })
+    const r = await c.publicClient.waitForTransactionReceipt({ hash })
+    if (r.status !== 'success' || !(await has(address))) throw new Error(`${label} failed`)
+    out.push({ label, hash })
+  }
+  return out
+}
+
+export const balanceOf = (c: Clients, token: Address, who: Address) =>
+  c.publicClient.readContract({ address: token, abi: erc20Abi, functionName: 'balanceOf', args: [who] })
+
+/** Fork only: gives `who` native gas and tops its tUSD8 up to `amount` from the impersonated token owner. */
+export async function fundOnFork(c: Clients, token: Address, who: Address, amount: bigint, gasWei = 10n ** 20n): Promise<Hex | undefined> {
+  await c.rpc('anvil_setBalance', [who, toHex(gasWei)])
+  const have = await balanceOf(c, token, who)
+  if (have >= amount) return undefined
+  await c.rpc('anvil_impersonateAccount', [TUSD8_WHALE])
+  await c.rpc('anvil_setBalance', [TUSD8_WHALE, toHex(10n ** 20n)])
+  try {
+    const whale = createWalletClient({ account: TUSD8_WHALE, chain: c.chain, transport: http(c.rpcUrl) })
+    const hash = await whale.writeContract({ address: token, abi: erc20Abi, functionName: 'transfer', args: [who, amount - have], type: 'legacy', gasPrice: await c.publicClient.getGasPrice() })
+    await c.publicClient.waitForTransactionReceipt({ hash })
+    return hash
+  } finally {
+    await c.rpc('anvil_stopImpersonatingAccount', [TUSD8_WHALE])
+  }
+}
+
+/** Fork only: advance time and mine one block. */
+export async function warp(c: Clients, seconds: number): Promise<void> {
+  await c.rpc('evm_increaseTime', [seconds])
+  await c.rpc('evm_mine', [])
+}
