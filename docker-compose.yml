@@ -1,0 +1,58 @@
+# Aevum Channels local demo: anvil fork of QDay Aevum testnet + demo server (MODE=fork, demo controls on)
+# serving the web lab and /api on the same origin.
+#
+#   docker compose up --build        → http://127.0.0.1:8402
+#   docker compose exec server node apps/server/src/agent-cli.ts   # 20 paid requests from a separate agent
+#
+# Nothing here is secret: fork mode uses anvil's public dev keys and chain id 440050 (no replay on testnet).
+# For testnet mode see docs/DOCKER.md (env file at run time; never baked into the image).
+name: aevum-channels
+
+x-image: &image
+  image: aevum-channels:local
+
+services:
+  anvil:
+    <<: *image
+    build: .
+    entrypoint: ["anvil"]
+    command:
+      - --fork-url=${FORK_UPSTREAM_RPC:-https://rpc-test.qday.info}
+      - --hardfork=shanghai
+      - --chain-id=440050
+      - --host=0.0.0.0
+      - --port=8545
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  server:
+    <<: *image
+    depends_on:
+      anvil:
+        condition: service_healthy
+    environment:
+      MODE: fork
+      DEMO_CONTROLS: "1"
+      # Set to require `x-demo-token` on every POST /api/demo/* (e.g. when exposing beyond localhost).
+      DEMO_TOKEN: ${DEMO_TOKEN:-}
+      RPC_URL: http://anvil:8545
+      ANVIL_AUTOSTART: "0"
+      HOST: 0.0.0.0
+      PORT: "8402"
+      # agent CLI (docker compose exec server node apps/server/src/agent-cli.ts)
+      SERVER_URL: http://127.0.0.1:8402
+    # State is per fork: a fresh tmpfs whenever the container (re)starts.
+    tmpfs:
+      - /state:uid=1000,gid=1000
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8402}:8402"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8402/api/config"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped

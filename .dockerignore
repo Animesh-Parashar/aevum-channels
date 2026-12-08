@@ -1,0 +1,23 @@
+# Never send secrets or local state into the build context.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.keystore
+keystore/
+**/.aevum-state
+*.log
+# Rebuilt inside the image.
+**/node_modules
+**/dist
+contracts/out
+contracts/cache
+contracts/broadcast
+# VCS / editors
+.git
+**/.git
+.vscode
+.idea
+.DS_Store
