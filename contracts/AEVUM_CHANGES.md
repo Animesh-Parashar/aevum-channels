@@ -18,10 +18,12 @@ change is listed here. `git diff <vendor-commit> -- contracts/` shows them exact
 
 - **Addresses are not canonical.** Upstream deploys at the same CREATE2 address on every chain using
   the Cancun init code. The Shanghai init code is different, so the Aevum deployment has different
-  addresses. Clients, servers and facilitators must be configured with them (see `../sdk-patch`).
-- **Six upstream tests are excluded.** They live in `test/Deploy.t.sol` and assert that the init-code
-  hash equals upstream's canonical Cancun build. A Shanghai build cannot satisfy that. All other 214
-  upstream tests run and pass (`make test`).
+  addresses. Clients, servers and facilitators must be configured with them (see `x402-ts/AEVUM_SDK_PATCH.md`).
+- **`test/Deploy.t.sol` is excluded (8 upstream tests).** Six of them assert that the init-code hash
+  equals upstream's canonical Cancun build, which a Shanghai build cannot satisfy; the other two pass but
+  live in the same file. Run with everything included, the Shanghai build passes 214 of 220 upstream
+  tests (the 6 failures are those assertions). `make test` runs the remaining 212 upstream tests plus the
+  invariant suite in `test/aevum/`; `make test-fork` runs the Aevum fork tests against the real tUSD8.
 - **The upstream audit reports in `audits/` cover the upstream build, not this one.** Changes 2–4
   have not been audited.
 - Gas changes: the storage-based guard and `recover(bytes memory)` cost more than the transient

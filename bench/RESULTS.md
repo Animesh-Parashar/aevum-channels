@@ -8,7 +8,7 @@ fork of Aevum testnet) · [X] extrapolated (arithmetic over [R]/[F] inputs) · [
 ## 1. x402 `exact` baseline (one `transferWithAuthorization` per paid request)
 
 Call: `tUSD8.transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,uint8,bytes32,bytes32)` (selector `0xe3ee160e`), the overload the upstream
-x402 `exact` EVM facilitator uses for a 65-byte EOA signature (coinbase/x402 @ b823aa5,
+x402 `exact` EVM facilitator uses for a 65-byte EOA signature (x402-foundation/x402 @ b823aa5,
 `typescript/packages/mechanisms/evm/src/exact/facilitator/eip3009-utils.ts:309-348`, called from
 `eip3009.ts:577`). Legacy txs on an anvil fork
 (anvil/v1.10.1, fork block 5216485, Shanghai), gasUsed from receipts.

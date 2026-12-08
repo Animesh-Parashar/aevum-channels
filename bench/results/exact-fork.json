@@ -33,7 +33,7 @@
       "node": "v26.13.1"
     },
     "upstreamReference": {
-      "repo": "https://github.com/coinbase/x402",
+      "repo": "https://github.com/x402-foundation/x402",
       "commit": "b823aa5",
       "settleCallSite": "typescript/packages/mechanisms/evm/src/exact/facilitator/eip3009.ts:577",
       "executeTransferWithAuthorization": "typescript/packages/mechanisms/evm/src/exact/facilitator/eip3009-utils.ts:309-348",

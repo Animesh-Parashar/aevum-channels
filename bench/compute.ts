@@ -160,7 +160,7 @@ L.push("**Labels.** [R] testnet-receipt (Aevum testnet, chain 44005) · [F] fork
 
 L.push("## 1. x402 `exact` baseline (one `transferWithAuthorization` per paid request)", "");
 L.push(`Call: \`tUSD8.${exact.method.function}\` (selector \`${exact.method.selector}\`), the overload the upstream`,
-  "x402 `exact` EVM facilitator uses for a 65-byte EOA signature (coinbase/x402 @ b823aa5,",
+  "x402 `exact` EVM facilitator uses for a 65-byte EOA signature (x402-foundation/x402 @ b823aa5,",
   "`typescript/packages/mechanisms/evm/src/exact/facilitator/eip3009-utils.ts:309-348`, called from",
   "`eip3009.ts:577`). Legacy txs on an anvil fork",
   `(${exact.method.measuredOn.clientVersion}, fork block ${exact.method.measuredOn.forkBlock}, Shanghai), gasUsed from receipts.`, "");

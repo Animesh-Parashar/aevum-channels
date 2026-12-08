@@ -1,0 +1,61 @@
+Aevum Channels
+Copyright 2026 Animesh Parashar
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It includes third-party software, listed below with its license. Original
+copyright and author notices are kept in the vendored files.
+
+------------------------------------------------------------------------------
+Vendored source
+------------------------------------------------------------------------------
+
+x402 (https://github.com/x402-foundation/x402)
+  Commit b823aa5a723532c51abbad9396f85229a2f6398f
+  License: Apache License 2.0
+  Copyright 2026 x402 Foundation (upstream NOTICE, kept as x402-ts/NOTICE).
+  The Solidity contracts carry "@author Coinbase".
+  - contracts/         from contracts/evm  (sources, tests, scripts, audit reports;
+                       license copy: contracts/LICENSE-x402-Apache-2.0)
+  - x402-ts/packages/  from typescript/packages/{core, mechanisms/evm,
+                       http/express, http/fetch}  (license copy: x402-ts/LICENSE)
+  Modifications are listed in contracts/AEVUM_CHANGES.md and
+  x402-ts/AEVUM_SDK_PATCH.md (full diff: x402-ts/aevum-sdk.patch).
+
+tools/check-shanghai.mjs
+  Adapted from aevum-starter-kit/tools/check-shanghai.mjs
+  (https://github.com/qday-io/aevum-starter-kit)
+  License: MIT. Copyright (c) 2026 PQA Labs.
+
+------------------------------------------------------------------------------
+Solidity libraries (git submodules in contracts/lib)
+------------------------------------------------------------------------------
+
+OpenZeppelin Contracts v5.3.0 (e4f70216d759d8e6a64144a9e1f7bbeed78e7079)
+  License: MIT. Copyright (c) 2016-2025 Zeppelin Group Ltd.
+  Compiled into the deployed contracts.
+
+forge-std v1.14.0 (1801b0541f4fda118a10798fd3486bb7051c5dd6)
+  License: MIT OR Apache-2.0. Copyright Contributors to Forge Standard Library.
+  Tests and scripts only.
+
+permit2 (cc56ad0f3439c502c246fc5cfcc3db92bb8b7219)
+  License: MIT. Copyright (c) 2022 Uniswap Labs.
+  Upstream tests and mocks only; not deployed on Aevum.
+
+------------------------------------------------------------------------------
+Main npm dependencies (installed via pnpm, not vendored)
+------------------------------------------------------------------------------
+
+Runtime:
+  viem               MIT
+  express            MIT
+  zod                MIT      (dependency of @x402/evm and @x402/fetch)
+  @x402/extensions   Apache-2.0  (npm 2.33.0, dependency of @x402/express)
+  react, react-dom   MIT      (apps/web)
+
+Development and test only:
+  typescript (Apache-2.0), vitest (MIT), vite (MIT), @vitejs/plugin-react (MIT),
+  tsx (MIT), jsdom (MIT), @testing-library/react and @testing-library/dom (MIT).
+
+The full dependency tree and versions are pinned in pnpm-lock.yaml. Each
+package's license file ships in its npm tarball.
