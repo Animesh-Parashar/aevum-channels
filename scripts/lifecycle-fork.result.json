@@ -1,0 +1,212 @@
+{
+  "network": "eip155:440050",
+  "rpc": "http://127.0.0.1:8555",
+  "forkOf": "https://rpc-test.qday.info",
+  "runId": "1796753210011",
+  "tusd8Domain": {
+    "onchain": "0xf7eb3d834c3910f274c3680e1ee554d9bb365368adf619f586a3ab1f317abae0",
+    "computedFor440050": "0xf7eb3d834c3910f274c3680e1ee554d9bb365368adf619f586a3ab1f317abae0",
+    "computedFor44005": "0x7838e6c46f8f9874236c9747d9896552a03d22c7c3e701b198879de2cb658022",
+    "recomputesForForkChainId": true
+  },
+  "forkBlock": 5216305,
+  "contracts": {
+    "settlement": "0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1",
+    "collector": "0xa2Cf7B5dc30D544416052F98515ca9Fd04d40be4",
+    "create2Salt": "0x8b74cfd25976c2fe6632333f1a67cfa0032b7e8d48ac2a6560d14f2b81282039"
+  },
+  "accounts": {
+    "facilitator": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    "payer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+    "payerAuthorizerAgent": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+    "receiverAuthorizer": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+    "receiver": "0x17C7bac9AdE200c23939B406d4E1eDd8C3Bf2641"
+  },
+  "channelId": "0xa65198de773b1d2bce571e1010d04c0dc97ff276ce1178e258b66307eb2e0e77",
+  "counts": {
+    "paidRequestsMainChannel": 230,
+    "paidRequestsAll": 235,
+    "phase1": 200,
+    "beforeRestart": 10,
+    "afterRestart": 20,
+    "http402Total": 238,
+    "http402AfterRestart": 21,
+    "corrective402Total": 1,
+    "corrective402AfterRestart": 1,
+    "claimBatches": 1,
+    "vouchersClaimedInBatch": 1
+  },
+  "latencyMs": {
+    "p50": 11.95,
+    "p95": 18.53,
+    "max": 3167.47,
+    "scope": "main channel paid requests (incl. 402 probe round-trip); fetch->response, in-process",
+    "firstRequestIncludingDeposit": 3167.47,
+    "phase1WallClockMs": 5747
+  },
+  "onchain": {
+    "afterDeposit": {
+      "balance": "1000000",
+      "totalClaimed": "0"
+    },
+    "afterClaimSettle": {
+      "balance": "1000000",
+      "totalClaimed": "109696"
+    },
+    "afterRefund": {
+      "balance": "127119",
+      "totalClaimed": "127119"
+    }
+  },
+  "amounts": {
+    "phase1Charged": "109696",
+    "totalCharged": "130266",
+    "refundedToPayer": "872881"
+  },
+  "balances": {
+    "payerStart": "10700000",
+    "payerEnd": "10572881",
+    "receiverAfterFirstSettle": "109696",
+    "receiverEnd": "127119",
+    "payerFinalAfterWithdraw": "10569734",
+    "receiverFinal": "130266"
+  },
+  "timedWithdrawal": {
+    "channelId": "0xda102ba78c62e0d2fdfb6a8106c307972a95be1dfa8e70b20c61b3d43bef0532",
+    "paidRequestsBeforeWithdraw": 5,
+    "chargedBeforeWithdraw": "2647",
+    "chargedTotal": "3147",
+    "voucherWhilePendingHttpStatus": 200,
+    "claimedBeforeDelayElapsed": "3147",
+    "withdrawnToPayer": "996853",
+    "onchainAfter": {
+      "balance": "3147",
+      "totalClaimed": "3147"
+    }
+  },
+  "txs": {
+    "claim": [
+      "0x8ae1a816488bbe5f365fbb99cdfcd7fe43f76954841ec3e788203954f15aa6c7"
+    ],
+    "settle": "0xcf02b25db1b21f5f6a0b6fb6a2401cd89cb081c43dc9198eb033f0fdb6d8040e",
+    "refund": "0xc572017d9c847345211730d8e02b5ce70b17d97b842f0e7433ac22858971dbf5",
+    "finalSettle": "0x73701d8e6fcf9c11116ed9d0d223b5a4b1e37b9cfa643d5bd158cce77245ca1d",
+    "withdrawChannel": {
+      "claim": [
+        "0x8a0f85c07e4f9e2cdc95546a17aad17ff42cdf388378dbf4acbc3e8878c0957a"
+      ],
+      "settle": "0x1dd36fb9a1afb2080c189b01bedff6cf31e53924a5c32e9bc907b8bb2505fee8",
+      "initiateWithdraw": "0x4e91a7e05364e2541336adc050cc557154d0e69ffe94ed4275281b82a041f01d",
+      "finalizeWithdraw": "0x59cb6e554a9beec165a4c6742044ca79d2e2e05be5a3c24298fdaf1a324ee079"
+    }
+  },
+  "receipts": [
+    {
+      "label": "deploy x402BatchSettlement",
+      "hash": "0xe7d5761a6c5cbd53b9deffee105df349272b859e281ca82227a953774b87d237",
+      "status": "success",
+      "gasUsed": 2539610,
+      "gasLimit": 2575879,
+      "type": "legacy"
+    },
+    {
+      "label": "deploy ERC3009DepositCollector",
+      "hash": "0x79e1aea777397c5f08988faf88532ea1a38dccbb0c2b99371dabf477c7c0fe1b",
+      "status": "success",
+      "gasUsed": 319585,
+      "gasLimit": 323413,
+      "type": "legacy"
+    },
+    {
+      "label": "fund payer (whale impersonation, fork only)",
+      "hash": "0xe1f4150022b8ac4df33e046f60e7fe20b13a9d320f1353d5f3ab6c16615e7c9a",
+      "status": "success",
+      "gasUsed": 45271,
+      "gasLimit": 45491,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator deposit",
+      "hash": "0x031bcfca173c7a68c986d32cfd1cda54cc6d5a0cbed13f32f8fed4929fc64465",
+      "status": "success",
+      "gasUsed": 161230,
+      "gasLimit": 186103,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator claimWithSignature",
+      "hash": "0x8ae1a816488bbe5f365fbb99cdfcd7fe43f76954841ec3e788203954f15aa6c7",
+      "status": "success",
+      "gasUsed": 79782,
+      "gasLimit": 84757,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator settle",
+      "hash": "0xcf02b25db1b21f5f6a0b6fb6a2401cd89cb081c43dc9198eb033f0fdb6d8040e",
+      "status": "success",
+      "gasUsed": 76167,
+      "gasLimit": 120000,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator multicall",
+      "hash": "0xc572017d9c847345211730d8e02b5ce70b17d97b842f0e7433ac22858971dbf5",
+      "status": "success",
+      "gasUsed": 138206,
+      "gasLimit": 145831,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator settle",
+      "hash": "0x73701d8e6fcf9c11116ed9d0d223b5a4b1e37b9cfa643d5bd158cce77245ca1d",
+      "status": "success",
+      "gasUsed": 54267,
+      "gasLimit": 120000,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator deposit",
+      "hash": "0x9199be355c7082e1e998fb11d358b1d30c325793342d6e5ec62b43975186f54f",
+      "status": "success",
+      "gasUsed": 161222,
+      "gasLimit": 186095,
+      "type": "legacy"
+    },
+    {
+      "label": "agent initiateWithdraw (payerAuthorizer)",
+      "hash": "0x4e91a7e05364e2541336adc050cc557154d0e69ffe94ed4275281b82a041f01d",
+      "status": "success",
+      "gasUsed": 55110,
+      "gasLimit": 60089,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator claimWithSignature",
+      "hash": "0x8a0f85c07e4f9e2cdc95546a17aad17ff42cdf388378dbf4acbc3e8878c0957a",
+      "status": "success",
+      "gasUsed": 62658,
+      "gasLimit": 67633,
+      "type": "legacy"
+    },
+    {
+      "label": "facilitator settle",
+      "hash": "0x1dd36fb9a1afb2080c189b01bedff6cf31e53924a5c32e9bc907b8bb2505fee8",
+      "status": "success",
+      "gasUsed": 59067,
+      "gasLimit": 120000,
+      "type": "legacy"
+    },
+    {
+      "label": "agent finalizeWithdraw (funds -> payer)",
+      "hash": "0x59cb6e554a9beec165a4c6742044ca79d2e2e05be5a3c24298fdaf1a324ee079",
+      "status": "success",
+      "gasUsed": 59012,
+      "gasLimit": 73593,
+      "type": "legacy"
+    }
+  ],
+  "settleGasLimit": "120000",
+  "stateDir": ".aevum-state/1796753210011",
+  "result": "PASS"
+}

@@ -1,0 +1,25 @@
+{
+  "name": "aevum-channels-scripts",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Gate scripts for Aevum Channels (run against a local anvil fork; never real funds).",
+  "scripts": {
+    "lifecycle:fork": "tsx lifecycle-fork.ts",
+    "typecheck": "tsc --noEmit --module nodenext --moduleResolution nodenext --target es2022 --strict --skipLibCheck --types node lifecycle-fork.ts"
+  },
+  "dependencies": {
+    "@x402/core": "link:../x402-ts/packages/core",
+    "@x402/evm": "link:../x402-ts/packages/mechanisms/evm",
+    "@x402/express": "link:../x402-ts/packages/http/express",
+    "@x402/fetch": "link:../x402-ts/packages/http/fetch",
+    "express": "^4.22.3",
+    "viem": "^2.48.11"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.13.4",
+    "tsx": "^4.21.0",
+    "typescript": "^5.7.3"
+  }
+}
