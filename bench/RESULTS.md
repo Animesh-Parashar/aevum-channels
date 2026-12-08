@@ -55,7 +55,34 @@ Measured on: anvil-fork-of-44005, fork block 5216305, contract `0x0eC31eb38E286E
 
 **Latency:** voucher verification p50 11.95 ms / p95 18.53 ms (n=230, HTTP request including the 402 round-trip, client and server in one process on the same machine; local signature verification, no RPC on the fast path. Not a network-latency figure.); settlement not measured. These are different quantities: a request is served after off-chain voucher verification; on-chain settlement (claim + settle inclusion) happens later and does not gate the request. In the exact scheme every request has its own on-chain settlement tx.
 
-## 3. Other Aevum projects — public per-request receipts
+## 3. Channel lifecycle vs exact — `results/channel-testnet-lifecycle.json`
+
+apps/server on QDay Aevum testnet (MODE=testnet): built-in agent opened a channel with one gasless ERC-3009 deposit of 1 tUSD8, made 300 paid requests to /api/quote with cumulative vouchers (0 on-chain txs during the requests), then one claimWithSignature covering all 300 and one settle. Receipts read from https://rpc-test.qday.info.
+
+Measured on: aevum-testnet-44005, contract `0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1`, commit `12c4b0c`.
+
+| Step | txs | gasUsed | function |
+|---|---:|---:|---|
+| deposit | 1 | 161,266 [R] | x402BatchSettlement.deposit via ERC3009DepositCollector (payer's first deposit) |
+| topUp (only when N×price > deposit) | 1 | 144,134 [R] | x402BatchSettlement.deposit via ERC3009DepositCollector |
+| claim | 1 | 79,806 [R] | x402BatchSettlement.claimWithSignature (1 channel, voucher covering 300 requests) |
+| settle | 1 | 76,179 [R] | x402BatchSettlement.settle (first settle to this receiver) |
+| voucher (off-chain, ×N) | 0 | 0 | signed cumulative voucher, verified off-chain |
+
+| N | channel total gas | channel gas / request | on-chain gas of the N-th request | channel txs | exact total gas | exact txs | channel ÷ exact | top-ups |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 317,251 [X] | 317,251 [X] | 0 (off-chain voucher) | 3 | 103,210 [F] | 1 | 3.07 [X] | 0 |
+| 10 | 317,251 [X] | 31,725 [X] | 0 (off-chain voucher) | 3 | 878,056 [X] | 10 | 0.36 [X] | 0 |
+| 100 | 317,251 [X] | 3,173 [X] | 0 (off-chain voucher) | 3 | 8,626,516 [X] | 100 | 0.04 [X] | 0 |
+| 1000 | 317,251 [X] | 317 [X] | 0 (off-chain voucher) | 3 | 86,111,116 [X] | 1000 | 0.00 [X] | 0 |
+
+**Break-even vs exact:** N ≥ 4 [X] — smallest N at which the full channel lifecycle uses no more gas than N exact payments.
+
+**Locked capital:** deposit 1.000000 tUSD8 at 0.001000 tUSD8/request covers 1000 requests before a top-up. The deposit is locked for the channel's life; the exact scheme locks nothing (each transfer moves only that request's price). Max price 0.001 tUSD8; actual charges varied 100–1000 base units (300 requests were charged 164,407 base units in total).
+
+**Latency:** voucher verification p50 8.98 ms / p95 10.93 ms (n=300, Server-side handling time of a paid request (voucher verification + response), measured by apps/server; agent in the same process on the same host. Excludes network latency.); settlement not measured. These are different quantities: a request is served after off-chain voucher verification; on-chain settlement (claim + settle inclusion) happens later and does not gate the request. In the exact scheme every request has its own on-chain settlement tx.
+
+## 4. Other Aevum projects — public per-request receipts
 
 Each tx is named on the project's public page; `onchain-baselines.ts` re-reads the receipt and checks
 `to`, the function selector (from the project's public contract source) and status. Different products:
@@ -112,7 +139,7 @@ All per-request txs:
 | SpendLeash | `pay` | 151,740 [R] | x402 payment with ERC-1271 (Kernel smart account) signature, relayer settles 0.05 tUSD8. | [0xf526c983…](https://explorer-test.qday.info/tx/0xf526c98388911047e4b54e462b3a85319bc47aae891e80cfb4177cfb4d421a9f) |
 | SpendLeash | `handleOps` | 260,061 [R] | ERC-4337 UserOperation: the smart account pays 0.05 tUSD8 itself via the bundler (gasUsed is the whole bundle tx). | [0xd114d1e3…](https://explorer-test.qday.info/tx/0xd114d1e316465058f3c659beb8339f2d2a41ae2013fd39b85f1147999aa236c4) |
 
-## 4. Assumptions
+## 5. Assumptions
 
 - One channel, one payer, one payee; the payer pays the payee N times.
 - Vouchers are cumulative (each supersedes the previous), so one claim of the last voucher settles all N requests and claim gas does not depend on N.
@@ -123,7 +150,7 @@ All per-request txs:
 - Approve txs that some flows need before a deposit are only counted if the channel input includes them in `steps.deposit.txCount`/`gasUsed`.
 - Channel ÷ exact at N=1 compares a fork-measured exact receipt with the channel inputs; other N are extrapolated.
 
-## 5. Reproduce
+## 6. Reproduce
 
 ```sh
 cd bench && pnpm install
