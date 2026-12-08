@@ -1,0 +1,280 @@
+{
+  "label": "fork-measured",
+  "description": "Receipt gasUsed of tUSD8.transferWithAuthorization(v,r,s) — the single tx the x402 `exact` facilitator submits per paid request for an EOA payer — on an anvil fork of QDay Aevum testnet.",
+  "method": {
+    "transport": "real transactions (legacy, type 0) sent to anvil; gasUsed read from eth_getTransactionReceipt",
+    "measuredOn": {
+      "rpc": "anvil fork (local)",
+      "clientVersion": "anvil/v1.10.1",
+      "chainId": 440050,
+      "forkedFrom": "https://rpc-test.qday.info",
+      "forkedChainId": 44005,
+      "forkBlock": 5216485,
+      "hardfork": "shanghai"
+    },
+    "gasPriceWei": "1000000007",
+    "eip712": {
+      "name": "tUSD8",
+      "version": "2",
+      "chainIdUsedForSignature": 440050,
+      "domainSeparatorOnFork": "0xf7eb3d834c3910f274c3680e1ee554d9bb365368adf619f586a3ab1f317abae0"
+    },
+    "token": {
+      "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
+      "implementation": "0xD6bE708F41b07b2F4A7B48889b8e16626e317597",
+      "decimals": 6,
+      "pricePerRequestBaseUnits": "1000"
+    },
+    "selector": "0xe3ee160e",
+    "function": "transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,uint8,bytes32,bytes32)",
+    "payerFunding": "fork-only: impersonated masterMinter -> configureMinter(facilitator) -> mint(payer); not measured",
+    "tooling": {
+      "viem": "2.58.10",
+      "node": "v26.13.1"
+    },
+    "upstreamReference": {
+      "repo": "https://github.com/coinbase/x402",
+      "commit": "b823aa5",
+      "settleCallSite": "typescript/packages/mechanisms/evm/src/exact/facilitator/eip3009.ts:577",
+      "executeTransferWithAuthorization": "typescript/packages/mechanisms/evm/src/exact/facilitator/eip3009-utils.ts:309-348",
+      "abi": "typescript/packages/mechanisms/evm/src/constants.ts:111-145",
+      "overloadRule": "65-byte ECDSA sig -> (uint8 v, bytes32 r, bytes32 s) overload; otherwise (bytes signature) overload (ERC-1271 smart wallets) — not measured here",
+      "dataSuffix": "omitted (only appended when a builder-code extension is configured)"
+    },
+    "caveats": [
+      "Gas is computed by anvil's EVM (revm) under Shanghai rules against forked Aevum state; validate parity against a real Aevum receipt before quoting as on-chain (see onchain-baselines.json parityCheck if present).",
+      "calldataGas depends on zero bytes in the random nonce and r/s, so totals vary by a few dozen gas between samples.",
+      "Excludes facilitator verify-time eth_calls (no gas) and any ERC-6492 wallet deployment."
+    ]
+  },
+  "summary": {
+    "first_payment_fresh_payee": {
+      "n": 6,
+      "min": 103194,
+      "median": 103210,
+      "max": 103226,
+      "mean": 103210
+    },
+    "subsequent_payment_same_payee": {
+      "n": 10,
+      "min": 86082,
+      "median": 86094,
+      "max": 86114,
+      "mean": 86093
+    },
+    "payment_draining_payer_to_zero": {
+      "n": 1,
+      "min": 81302,
+      "median": 81302,
+      "max": 81302,
+      "mean": 81302
+    }
+  },
+  "samples": [
+    {
+      "scenario": "first_payment_fresh_payee",
+      "txHash": "0xf806741092fd69c7637652d903fd7cbf7d7a429cfcb1aabd5541b1acd08b012f",
+      "blockNumber": 5216488,
+      "gasUsed": 103214,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 79294,
+      "payeeBalanceBefore": "0",
+      "payerBalanceAfter": "24000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0xbe66d806efa82ca193131a0dc6060b5ef7bb7e860cecb9769cd58437d378b9c6",
+      "blockNumber": 5216489,
+      "gasUsed": 86082,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 147,
+      "calldataGas": 2908,
+      "executionGas": 62174,
+      "payeeBalanceBefore": "1000",
+      "payerBalanceAfter": "23000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0x257639412badb27900f4532198a4993ac74d3a3f83b47d4b37dc6c8e30a337e1",
+      "blockNumber": 5216490,
+      "gasUsed": 86082,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 147,
+      "calldataGas": 2908,
+      "executionGas": 62174,
+      "payeeBalanceBefore": "2000",
+      "payerBalanceAfter": "22000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0xfa11f0e25968eea7d975a3262d548a7648cff6a3cdddbf625de54b2ee80b1dfd",
+      "blockNumber": 5216491,
+      "gasUsed": 86114,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 62194,
+      "payeeBalanceBefore": "3000",
+      "payerBalanceAfter": "21000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0x0f5e82129426dcb66a83213de3e2b669f9ad38385b15fb2fd5f54c8431d5671f",
+      "blockNumber": 5216492,
+      "gasUsed": 86094,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 62174,
+      "payeeBalanceBefore": "4000",
+      "payerBalanceAfter": "20000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0x6144b2c7ed0af7a06786198e50e6d8612f75c5be5237d14f7e12e873b241e887",
+      "blockNumber": 5216493,
+      "gasUsed": 86102,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 147,
+      "calldataGas": 2908,
+      "executionGas": 62194,
+      "payeeBalanceBefore": "5000",
+      "payerBalanceAfter": "19000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0x602a50c09257e2990e9e17d92dd34a81012eef0d20ad1a882914b83113a00a51",
+      "blockNumber": 5216494,
+      "gasUsed": 86094,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 62174,
+      "payeeBalanceBefore": "6000",
+      "payerBalanceAfter": "18000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0xcbf149d5306e278f07bac0463daac92c0c13c326da96db87fd9ab9e710fa1231",
+      "blockNumber": 5216495,
+      "gasUsed": 86090,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 148,
+      "calldataGas": 2896,
+      "executionGas": 62194,
+      "payeeBalanceBefore": "7000",
+      "payerBalanceAfter": "17000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0x00ee131087dd37cfe15373783b9b564ac59cf181d615d70600ea93bc14055b68",
+      "blockNumber": 5216496,
+      "gasUsed": 86094,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 62174,
+      "payeeBalanceBefore": "8000",
+      "payerBalanceAfter": "16000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0xac5063aa1293470fbe09668b2dc1f0bf3123ba2a5bfcbeffbfe957437c51263a",
+      "blockNumber": 5216497,
+      "gasUsed": 86082,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 147,
+      "calldataGas": 2908,
+      "executionGas": 62174,
+      "payeeBalanceBefore": "9000",
+      "payerBalanceAfter": "15000"
+    },
+    {
+      "scenario": "subsequent_payment_same_payee",
+      "txHash": "0x676fa6cd7a4f1eb709e5d0f9dc993eda968576353a4faf13d006be62caa3588a",
+      "blockNumber": 5216498,
+      "gasUsed": 86094,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 62174,
+      "payeeBalanceBefore": "10000",
+      "payerBalanceAfter": "14000"
+    },
+    {
+      "scenario": "first_payment_fresh_payee",
+      "txHash": "0xddd8238df2f8b1140c5c1ff3c3c129ca0ff8da1835372b9c1354046181015f69",
+      "blockNumber": 5216499,
+      "gasUsed": 103226,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 145,
+      "calldataGas": 2932,
+      "executionGas": 79294,
+      "payeeBalanceBefore": "0",
+      "payerBalanceAfter": "13000"
+    },
+    {
+      "scenario": "first_payment_fresh_payee",
+      "txHash": "0x7dfc4b33b8710371549e1192d203921fba86dc99ca93ba41b9f142ff753f6bb0",
+      "blockNumber": 5216500,
+      "gasUsed": 103226,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 145,
+      "calldataGas": 2932,
+      "executionGas": 79294,
+      "payeeBalanceBefore": "0",
+      "payerBalanceAfter": "12000"
+    },
+    {
+      "scenario": "first_payment_fresh_payee",
+      "txHash": "0x39b9bf918ecb10f8d8565dbd0c73248c0e5b4838d41dc412f61c331d68700868",
+      "blockNumber": 5216501,
+      "gasUsed": 103194,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 79274,
+      "payeeBalanceBefore": "0",
+      "payerBalanceAfter": "11000"
+    },
+    {
+      "scenario": "first_payment_fresh_payee",
+      "txHash": "0xd1601891f5787179bac4c9a0f556a37df46d9079b728bfdd4b04b5a9737062c3",
+      "blockNumber": 5216502,
+      "gasUsed": 103194,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 146,
+      "calldataGas": 2920,
+      "executionGas": 79274,
+      "payeeBalanceBefore": "0",
+      "payerBalanceAfter": "10000"
+    },
+    {
+      "scenario": "first_payment_fresh_payee",
+      "txHash": "0x414c5707681f89948d8f76429cca1536f3cd5e2f03014fff9069b63d2ced4a2c",
+      "blockNumber": 5216503,
+      "gasUsed": 103206,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 145,
+      "calldataGas": 2932,
+      "executionGas": 79274,
+      "payeeBalanceBefore": "0",
+      "payerBalanceAfter": "9000"
+    },
+    {
+      "scenario": "payment_draining_payer_to_zero",
+      "txHash": "0xc2c63983bd0cfbd8e0b74332d85c17f5030b8499359a701cac283118078c5869",
+      "blockNumber": 5216504,
+      "gasUsed": 81302,
+      "calldataBytes": 292,
+      "calldataZeroBytes": 147,
+      "calldataGas": 2908,
+      "executionGas": 57394,
+      "payeeBalanceBefore": "11000",
+      "payerBalanceAfter": "0"
+    }
+  ],
+  "generatedAt": "2026-12-08T18:11:05.167Z"
+}

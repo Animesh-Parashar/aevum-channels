@@ -1,0 +1,24 @@
+{
+  "$schema": "./channel.schema.json",
+  "label": "SAMPLE-NOT-MEASURED",
+  "sample": true,
+  "description": "SAMPLE / NOT MEASURED. Placeholder round numbers that only exercise compute.ts. Do not quote. Replace with results/channel-<run>.json produced from real receipts.",
+  "measuredOn": { "network": "none", "rpc": null, "forkBlock": null, "contract": null, "commit": null, "script": null },
+  "measuredAtN": [],
+  "lockedCapital": {
+    "depositBaseUnits": "1000000",
+    "pricePerRequestBaseUnits": "1000",
+    "decimals": 6,
+    "note": "SAMPLE: 1.00 tUSD8 deposit at 0.001 tUSD8/request covers 1000 requests without a top-up."
+  },
+  "steps": {
+    "deposit":          { "gasUsed": 100000, "txCount": 1, "label": "SAMPLE-NOT-MEASURED", "note": "SAMPLE placeholder" },
+    "topUp":            { "gasUsed": 50000,  "txCount": 1, "label": "SAMPLE-NOT-MEASURED", "note": "SAMPLE placeholder" },
+    "claim":            { "gasUsed": 100000, "txCount": 1, "label": "SAMPLE-NOT-MEASURED", "note": "SAMPLE placeholder" },
+    "settle":           { "gasUsed": 50000,  "txCount": 1, "label": "SAMPLE-NOT-MEASURED", "note": "SAMPLE placeholder" },
+    "refundOrWithdraw": { "gasUsed": 50000,  "txCount": 1, "label": "SAMPLE-NOT-MEASURED", "note": "SAMPLE placeholder" }
+  },
+  "includeRefundInLifecycle": true,
+  "voucher": { "onchainGasPerVoucher": 0, "signatureBytes": 65, "verifyLatencyMs": null },
+  "settlementLatency": null
+}

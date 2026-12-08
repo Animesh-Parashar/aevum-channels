@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "channel.schema.json",
+  "title": "Aevum Channels — measured channel lifecycle",
+  "description": "Input for bench/compute.ts. One file per measurement run, named results/channel-<run>.json. Every gas figure is the receipt gasUsed of one real transaction. Lifecycle modelled: deposit (+ optional top-ups) -> N off-chain cumulative vouchers -> 1 claim -> 1 settle [-> refund/withdraw].",
+  "type": "object",
+  "required": ["label", "sample", "description", "measuredOn", "lockedCapital", "steps"],
+  "additionalProperties": true,
+  "$defs": {
+    "label": {
+      "enum": ["testnet-receipt", "fork-measured", "SAMPLE-NOT-MEASURED"],
+      "description": "testnet-receipt: receipt from QDay Aevum testnet (chain 44005). fork-measured: receipt from an anvil fork of it. SAMPLE-NOT-MEASURED: placeholder, never quote."
+    },
+    "step": {
+      "type": "object",
+      "required": ["gasUsed", "txCount", "label"],
+      "properties": {
+        "gasUsed": { "type": ["integer", "null"], "minimum": 0, "description": "Sum of receipt gasUsed over the txs in this step; null = not measured." },
+        "txCount": { "type": "integer", "minimum": 0, "description": "On-chain transactions in this step (e.g. approve + deposit = 2; EIP-3009 deposit = 1)." },
+        "label": { "$ref": "#/$defs/label" },
+        "txHashes": { "type": "array", "items": { "type": "string", "pattern": "^0x[0-9a-fA-F]{64}$" } },
+        "function": { "type": "string", "description": "Contract function(s) called, e.g. x402BatchSettlement.deposit(...)." },
+        "note": { "type": "string" }
+      }
+    }
+  },
+  "properties": {
+    "label": { "$ref": "#/$defs/label" },
+    "sample": { "type": "boolean", "description": "true only for the placeholder file; compute.ts prints a SAMPLE banner and ignores it when real files exist." },
+    "description": { "type": "string" },
+    "measuredOn": {
+      "type": "object",
+      "required": ["network"],
+      "properties": {
+        "network": { "enum": ["aevum-testnet-44005", "anvil-fork-of-44005", "none"] },
+        "rpc": { "type": "string" },
+        "forkBlock": { "type": ["integer", "null"] },
+        "contract": { "type": "string", "description": "Channel / batch-settlement contract address." },
+        "commit": { "type": "string" },
+        "script": { "type": "string" }
+      }
+    },
+    "measuredAtN": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "description": "Voucher counts for which a full lifecycle was actually executed. Rows for other N are labelled extrapolated."
+    },
+    "lockedCapital": {
+      "type": "object",
+      "required": ["depositBaseUnits", "pricePerRequestBaseUnits", "decimals"],
+      "properties": {
+        "depositBaseUnits": { "type": "string", "pattern": "^[0-9]+$", "description": "Initial deposit locked in the channel (tUSD8 base units)." },
+        "pricePerRequestBaseUnits": { "type": "string", "pattern": "^[0-9]+$" },
+        "decimals": { "const": 6 },
+        "note": { "type": "string" }
+      }
+    },
+    "steps": {
+      "type": "object",
+      "required": ["deposit", "claim", "settle"],
+      "properties": {
+        "deposit": { "$ref": "#/$defs/step" },
+        "topUp": { "$ref": "#/$defs/step", "description": "Cost of one additional deposit into an existing channel. Used when N*price > deposit." },
+        "claim": { "$ref": "#/$defs/step", "description": "One claim of the latest cumulative voucher (cost independent of N)." },
+        "settle": { "$ref": "#/$defs/step" },
+        "refundOrWithdraw": { "$ref": "#/$defs/step", "description": "Optional: payer reclaims the unspent remainder." }
+      }
+    },
+    "includeRefundInLifecycle": { "type": "boolean", "default": true },
+    "voucher": {
+      "type": "object",
+      "properties": {
+        "onchainGasPerVoucher": { "const": 0 },
+        "signatureBytes": { "type": ["integer", "null"] },
+        "verifyLatencyMs": {
+          "type": ["object", "null"],
+          "description": "Off-chain voucher verification latency at the server/facilitator (NOT settlement latency).",
+          "properties": { "p50": { "type": "number" }, "p95": { "type": "number" }, "n": { "type": "integer" }, "method": { "type": "string" } }
+        }
+      }
+    },
+    "settlementLatency": {
+      "type": ["object", "null"],
+      "description": "Wall-clock from claim submission to settle receipt (block inclusion). Distinct from voucher verification latency.",
+      "properties": { "seconds": { "type": "number" }, "method": { "type": "string" } }
+    }
+  }
+}

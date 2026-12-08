@@ -1,0 +1,34 @@
+{
+  "label": "fork-measured",
+  "sample": false,
+  "description": "scripts/lifecycle-fork.ts main channel: one ERC-3009 deposit of 1 tUSD8, 200 paid requests with cumulative vouchers, one claimWithSignature covering all 200, one settle; then a cooperative refund (multicall of claimWithSignature for 30 later vouchers + refundWithSignature). All gas figures are legacy-tx receipt gasUsed on an anvil fork of Aevum testnet (Shanghai rules).",
+  "measuredOn": {
+    "network": "anvil-fork-of-44005",
+    "rpc": "https://rpc-test.qday.info",
+    "forkBlock": 5216305,
+    "contract": "0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1",
+    "commit": "a7100b3",
+    "script": "scripts/lifecycle-fork.ts"
+  },
+  "measuredAtN": [200],
+  "lockedCapital": {
+    "depositBaseUnits": "1000000",
+    "pricePerRequestBaseUnits": "1000",
+    "decimals": 6,
+    "note": "Max price per request 0.001 tUSD8; actual charges varied 100–1000 base units. The 1 tUSD8 deposit covers at least 1,000 requests at max price before a top-up is needed."
+  },
+  "steps": {
+    "deposit": { "gasUsed": 161230, "txCount": 1, "label": "fork-measured", "txHashes": ["0x031bcfca173c7a68c986d32cfd1cda54cc6d5a0cbed13f32f8fed4929fc64465"], "function": "x402BatchSettlement.deposit via ERC3009DepositCollector" },
+    "topUp": { "gasUsed": 161222, "txCount": 1, "label": "fork-measured", "txHashes": ["0x9199be355c7082e1e998fb11d358b1d30c325793342d6e5ec62b43975186f54f"], "function": "x402BatchSettlement.deposit via ERC3009DepositCollector", "note": "Measured as a first deposit into a second channel; a top-up into an existing channel writes the same slots, so this is an upper bound." },
+    "claim": { "gasUsed": 79782, "txCount": 1, "label": "fork-measured", "txHashes": ["0x8ae1a816488bbe5f365fbb99cdfcd7fe43f76954841ec3e788203954f15aa6c7"], "function": "x402BatchSettlement.claimWithSignature (1 channel, voucher covering 200 requests)" },
+    "settle": { "gasUsed": 76167, "txCount": 1, "label": "fork-measured", "txHashes": ["0xcf02b25db1b21f5f6a0b6fb6a2401cd89cb081c43dc9198eb033f0fdb6d8040e"], "function": "x402BatchSettlement.settle (first settle to this receiver)" },
+    "refundOrWithdraw": { "gasUsed": 138206, "txCount": 1, "label": "fork-measured", "txHashes": ["0xc572017d9c847345211730d8e02b5ce70b17d97b842f0e7433ac22858971dbf5"], "function": "multicall(claimWithSignature, refundWithSignature)", "note": "Includes claiming the 30 vouchers accepted after the first claim." }
+  },
+  "includeRefundInLifecycle": true,
+  "voucher": {
+    "onchainGasPerVoucher": 0,
+    "signatureBytes": 65,
+    "verifyLatencyMs": { "p50": 11.95, "p95": 18.53, "n": 230, "method": "HTTP request including the 402 round-trip, client and server in one process on the same machine; local signature verification, no RPC on the fast path. Not a network-latency figure." }
+  },
+  "settlementLatency": null
+}

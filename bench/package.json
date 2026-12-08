@@ -1,0 +1,22 @@
+{
+  "name": "@aevum-channels/bench",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "fork": "anvil --fork-url ${AEVUM_RPC:-https://rpc-test.qday.info} --hardfork shanghai --chain-id 440050 --port 8560",
+    "exact-fork": "node exact-fork.ts",
+    "onchain": "node onchain-baselines.ts",
+    "compute": "node compute.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0"
+  }
+}
