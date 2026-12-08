@@ -43,16 +43,10 @@
   },
   "dependencies": {
     "@x402/core": "workspace:~",
-    "@x402/extensions": "workspace:~"
+    "@x402/extensions": "2.33.0"
   },
   "peerDependencies": {
-    "@x402/paywall": "workspace:^",
     "express": "^4.22.3 || ^5.3.0"
-  },
-  "peerDependenciesMeta": {
-    "@x402/paywall": {
-      "optional": true
-    }
   },
   "exports": {
     ".": {
