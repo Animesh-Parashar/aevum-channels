@@ -69,4 +69,36 @@ describe.skipIf(!enabled)('fork integration: 50 paid requests + claim + settle',
     await stack.policy!.reconciler.poll()
     expect(stack.policy!.journal.all().map(e => e.state)).not.toContain('SENT')
   }, 180_000)
+
+  it('refuses a voucher on a channel with a pending withdrawal (stale-voucher demo)', async () => {
+    const { stack, agent, url, hub } = server
+    // A few more paid requests so there is accepted-but-unclaimed value, then the agent withdraws.
+    for (let i = 0; i < 3; i++) expect((await agent!.payOnce()).status).toBe(200)
+    const channelId = agent!.channelId!
+    const init = await (await fetch(`${url}/api/demo/withdraw/initiate`, { method: 'POST' })).json()
+    expect(init.ok, init.error).toBe(true)
+    await stack.policy!.watcher.poll() // marks the row withdraw-pending (and claims)
+    expect((await stack.storage.get(channelId))?.withdrawRequestedAt).toBeGreaterThan(0)
+
+    const events: string[] = []
+    const send = hub.send.bind(hub)
+    hub.send = (type, data) => {
+      const d = data as { type?: string; reason?: string }
+      events.push(`${type}:${d.type ?? d.reason ?? ''}`)
+      send(type, data)
+    }
+    const txsBefore = new Set(stack.txs.list().map(t => t.hash))
+    const balanceBefore = (await readChannel(stack, channelId)).balance
+    try {
+      const r = await (await fetch(`${url}/api/demo/agent/stale-voucher`, { method: 'POST' })).json()
+      expect(r).toMatchObject({ ok: true, status: 402, reason: 'invalid_batch_settlement_evm_withdrawal_pending', channelId })
+    } finally {
+      hub.send = send
+    }
+    expect(events).toContain('request:invalid_batch_settlement_evm_withdrawal_pending')
+    expect(events).toContain('decision:withdraw.voucher_refused')
+    // The refused voucher itself causes no on-chain transaction (no deposit, escrow unchanged).
+    expect(stack.txs.list().filter(t => !txsBefore.has(t.hash)).map(t => t.kind)).not.toContain('deposit')
+    expect((await readChannel(stack, channelId)).balance).toBe(balanceBefore)
+  }, 120_000)
 })

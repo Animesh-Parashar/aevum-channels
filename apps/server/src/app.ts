@@ -1,18 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Express app: paid `/api/quote`, lab endpoints, SSE and demo controls (apps/API.md). */
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, decodePaymentSignatureHeader } from '@x402/core/http'
 import { paymentMiddleware, setSettlementOverrides } from '@x402/express'
-import express, { type Request, type Response } from 'express'
+import express, { type Request, type RequestHandler, type Response } from 'express'
 import type { Agent } from './agent.ts'
 import { warp } from './chain.ts'
 import { publicConfig } from './config.ts'
 import { overclaim, rollbackClaim } from './demo.ts'
 import { EventHub, RequestStats } from './events.ts'
 import type { Stack } from './stack.ts'
+
+/** x402 batch-settlement error for a voucher on a channel with a pending withdrawal (upstream `ErrWithdrawalPending`). */
+export const ERR_WITHDRAWAL_PENDING = 'invalid_batch_settlement_evm_withdrawal_pending'
+
+/**
+ * DEMO_TOKEN guard for `POST /api/demo/*`: requires header `x-demo-token: <token>`, else 403.
+ * Both sides are hashed to fixed-length digests and compared with `timingSafeEqual` (constant time,
+ * no length leak).
+ */
+export function demoTokenGuard(token: string): RequestHandler {
+  const expected = createHash('sha256').update(token).digest()
+  return (req, res, next) => {
+    if (req.method !== 'POST') return next()
+    const got = createHash('sha256').update(header(req.headers['x-demo-token']) ?? '').digest()
+    if (timingSafeEqual(got, expected)) return next()
+    res.status(403).json({ ok: false, error: 'demo controls need a valid x-demo-token header' })
+  }
+}
 
 /** Deterministic "actual usage" charge in [100, 1000] base units for request i. */
 export const chargeFor = (i: number) => 100n + BigInt((i * 7919) % 901)
@@ -99,6 +118,7 @@ export function createApp({ stack, getAgent, hub, stats }: { stack: Stack; getAg
 
   // ---- demo controls
   if (cfg.demoControls) {
+    if (cfg.demoToken) app.use('/api/demo', demoTokenGuard(cfg.demoToken))
     const ok = (res: Response, message: string, extra: Record<string, unknown> = {}) => res.json({ ok: true, message, ...extra })
     const route = (path: string, fn: (req: Request, res: Response) => Promise<unknown>) =>
       app.post(path, (req, res) => {
@@ -159,6 +179,24 @@ export function createApp({ stack, getAgent, hub, stats }: { stack: Stack; getAg
       const r = await stack.clients.publicClient.waitForTransactionReceipt({ hash })
       ok(res, `initiateWithdraw ${r.status}; the withdraw watcher marks the row and claims on its next poll (${cfg.watchIntervalMs} ms)`, { txHash: hash })
     })
+    route('/api/demo/agent/stale-voucher', async (_req, res) => {
+      const a = needAgent()
+      if (running) throw new Error('agent run in progress: wait for it to finish')
+      const r = await a.payStaleVoucher()
+      const refused = r.status === 402 && r.reason === ERR_WITHDRAWAL_PENDING
+      policy?.log.add({
+        type: 'withdraw.voucher_refused', level: refused ? 'info' : 'alert', channelId: r.channelId,
+        message: refused
+          ? `voucher (ceiling ${r.signedCeiling}) on a channel with a pending withdrawal refused: 402 ${r.reason}`
+          : `voucher (ceiling ${r.signedCeiling}) on a withdrawing channel was NOT refused as expected: HTTP ${r.status}${r.reason ? ` ${r.reason}` : ''}`,
+      })
+      res.json({
+        ok: refused, status: r.status, reason: r.reason ?? null, channelId: r.channelId,
+        message: refused ? 'the server refused the voucher on the withdrawing channel (402)' : `unexpected answer: HTTP ${r.status}`,
+        ...(refused ? {} : { error: `expected 402 ${ERR_WITHDRAWAL_PENDING}, got HTTP ${r.status}${r.reason ? ` ${r.reason}` : ''}` }),
+        result: { signedCeiling: r.signedCeiling, latencyMs: r.latencyMs },
+      })
+    })
     route('/api/demo/refund', async (_req, res) => {
       const r = await needAgent().refund()
       if (!r.success) throw new Error(`refund failed: ${r.errorReason ?? 'unknown'} ${r.errorMessage ?? ''}`)
@@ -185,6 +223,13 @@ export function createApp({ stack, getAgent, hub, stats }: { stack: Stack; getAg
         ok(res, `chain time advanced by ${seconds}s`)
       })
     }
+  }
+
+  // ---- built web lab (same origin, so the page's relative /api calls hit this server)
+  if (cfg.webDist) {
+    const index = join(cfg.webDist, 'index.html')
+    app.use(express.static(cfg.webDist, { index: 'index.html', maxAge: '1h', setHeaders: (r, p) => p.endsWith('.html') && r.setHeader('Cache-Control', 'no-cache') }))
+    app.get(/^\/(?!api(\/|$)).*/, (_req, res) => res.sendFile(index, { headers: { 'Cache-Control': 'no-cache' } }))
   }
 
   app.use((err: unknown, _req: Request, res: Response, _next: unknown) => {

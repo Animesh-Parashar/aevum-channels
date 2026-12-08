@@ -18,8 +18,8 @@ export interface LabConfig {
   facilitator?: string
   price?: { max?: string; decimals?: number; symbol?: string }
   policy?: { withdrawDelay?: number; claimIntervalSecs?: number; settleIntervalSecs?: number; provisionalCap?: string | null }
-  /** false when DEMO_CONTROLS is off. */
-  demoControls?: boolean
+  /** false when DEMO_CONTROLS is off; "token" when POST /api/demo/* need an `x-demo-token` header (DEMO_TOKEN). */
+  demoControls?: boolean | 'token'
   agent?: { payer?: string | null; payerAuthorizer?: string | null }
 }
 
@@ -112,6 +112,10 @@ export interface DemoResponse {
   message?: string
   error?: string
   result?: Record<string, unknown>
+  /** `agent/stale-voucher`: HTTP status and x402 reason the paid resource answered, and the channel used. */
+  status?: number
+  reason?: string | null
+  channelId?: string
 }
 
 export type LabEvent =
@@ -123,6 +127,7 @@ export type LabEvent =
 export type DemoAction =
   | 'agent/run'
   | 'agent/reset-state'
+  | 'agent/stale-voucher'
   | 'claim'
   | 'settle'
   | 'withdraw/initiate'

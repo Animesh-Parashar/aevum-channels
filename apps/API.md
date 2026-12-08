@@ -90,3 +90,23 @@ Responses: `{ "ok": true, "txHash"?: "0x…", "message": "…" }` or `{ "ok": fa
   onchainAfterRevert, rowsAfter, decisions }`.
 - `GET /api/bench` → `{ channel: [bench/results/channel-*.json except SAMPLE/schema], exact:
   bench/results/exact-fork.json, others: { onchainBaselines: bench/results/onchain-baselines.json } }`, as-is.
+
+## Additions (2026-12-09)
+
+- `POST /api/demo/agent/stale-voucher` (fork + testnet, demo controls) → the built-in agent deliberately
+  signs ONE next cumulative voucher on its channel that has a pending withdrawal (the current channel, else
+  the one it last called `initiateWithdraw` on) through the upstream x402 client
+  (`x402Client.createPaymentPayload`) and sends it to `GET /api/quote`. No on-chain transaction: if the next
+  payment would need a deposit/top-up, nothing is sent and the call fails with 400. Response:
+  `{ ok, status, reason, channelId, message, result: { signedCeiling, latencyMs } }`; `ok: true` means the
+  server refused as expected (`status: 402`, `reason: "invalid_batch_settlement_evm_withdrawal_pending"`),
+  otherwise `ok: false` with `error`. 400 `{ ok: false, error }` when no channel of the agent has a pending
+  withdrawal (call `POST /api/demo/withdraw/initiate` first) or an agent run is in progress. Emits the usual
+  `request` SSE event (status 402, reason above) and a decision `withdraw.voucher_refused` (`level: "info"`
+  when refused, `"alert"` when the server did not refuse).
+- `DEMO_TOKEN` (env): when set together with `DEMO_CONTROLS=1`, every `POST /api/demo/*` requires header
+  `x-demo-token: <token>` (constant-time compare); otherwise `403 { ok: false, error }`. `GET /api/config`
+  then reports `demoControls: "token"` (never the token). `demoControls` is thus `false | true | "token"`.
+  With `DEMO_CONTROLS=0` no demo route exists, token or not.
+- Static web lab: when `apps/web/dist/index.html` exists (or `WEB_DIST=<dir>`; `WEB_DIST=0` disables), the
+  server serves the built lab at `/` on the same origin as `/api` (SPA fallback for non-`/api` GETs).

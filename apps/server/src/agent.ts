@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { decodePaymentRequiredHeader } from '@x402/core/http'
+import { decodePaymentRequiredHeader, encodePaymentSignatureHeader } from '@x402/core/http'
 import type { PaymentRequirements } from '@x402/core/types'
 import { toClientEvmSigner } from '@x402/evm'
 import { batchSettlementABI, computeChannelId } from '@x402/evm/batch-settlement'
@@ -43,6 +43,16 @@ export interface PaidResult {
   reason?: string
 }
 
+/** Outcome of {@link Agent.payStaleVoucher}: one voucher deliberately sent on a withdrawing channel. */
+export interface StaleVoucherResult {
+  status: number
+  reason?: string
+  channelId: Hex
+  /** Cumulative ceiling of the voucher the agent signed (base units). */
+  signedCeiling: string
+  latencyMs: number
+}
+
 type PaymentResponseExtra = {
   chargedAmount?: string
   channelState?: { channelId?: string; chargedCumulativeAmount?: string }
@@ -60,10 +70,12 @@ export function createAgent(o: AgentOptions) {
   let requirements: PaymentRequirements | undefined
   let channelId: Hex | undefined
   let counter = 0
+  /** Salt of the channel this agent last called `initiateWithdraw` on (it may since have moved to a fresh channel). */
+  let withdrawingSalt: Hex | undefined
 
   const saveSalt = () => writeFileSync(saltFile, JSON.stringify({ salt }))
   saveSalt()
-  const storageDir = () => join(o.stateDir, `client-${salt.slice(2, 10)}`)
+  const storageDir = (s: Hex = salt) => join(o.stateDir, `client-${s.slice(2, 10)}`)
 
   const observingFetch: typeof fetch = async (input, init) => {
     const res = await fetch(input, init)
@@ -75,17 +87,17 @@ export function createAgent(o: AgentOptions) {
     return res
   }
 
-  const build = () => {
+  const build = (s: Hex = salt) => {
     const scheme = new ClientScheme(toClientEvmSigner(payer, o.clients.publicClient as never), {
       voucherSigner: toClientEvmSigner(authorizer),
-      storage: new FileClientChannelStorage({ directory: storageDir() }),
-      salt,
+      storage: new FileClientChannelStorage({ directory: storageDir(s) }),
+      salt: s,
       depositPolicy: { depositMultiplier: Number(o.minDeposit / o.priceMax) },
     })
     const client = new x402Client()
     client.register('eip155:*', scheme)
     client.setSpendControls({ allowedAssets: [{ network: o.network, asset: o.token, maxAmountPerPayment: o.priceMax.toString() }] })
-    return { scheme, pay: wrapFetchWithPayment(observingFetch, client) }
+    return { scheme, client, pay: wrapFetchWithPayment(observingFetch, client) }
   }
   let c = build()
 
@@ -155,6 +167,46 @@ export function createAgent(o: AgentOptions) {
 
     newChannel,
 
+    /**
+     * Demo of the server-side refusal: deliberately signs ONE next cumulative voucher on the channel
+     * with a pending withdrawal (the current one, else the one this agent last withdrew from) through
+     * the upstream x402 client (`x402Client.createPaymentPayload`), and sends it to the paid resource.
+     * Never sends a deposit: if the next voucher would need a top-up it throws instead, so no on-chain
+     * transaction can result. Local voucher state is not advanced (the voucher is expected to be refused).
+     */
+    async payStaleVoucher(): Promise<StaleVoucherResult> {
+      const probe = await fetch(o.url)
+      await probe.text()
+      const h = probe.headers.get('PAYMENT-REQUIRED')
+      if (probe.status !== 402 || !h) throw new Error(`expected an unpaid 402 from the paid resource, got HTTP ${probe.status}`)
+      const paymentRequired = decodePaymentRequiredHeader(h)
+      const accept = paymentRequired.accepts.find(a => a.scheme === 'batch-settlement') as PaymentRequirements | undefined
+      if (!accept) throw new Error('the server does not offer batch-settlement')
+      requirements = accept
+
+      let target: { built: ReturnType<typeof build>; channelId: Hex } | undefined
+      for (const s of [...new Set([salt, withdrawingSalt].filter((x): x is Hex => !!x))]) {
+        const built = s === salt ? c : build(s)
+        const id = computeChannelId(built.scheme.buildChannelConfig(accept), o.network)
+        if ((await readChannel(id)).withdrawPending) {
+          target = { built, channelId: id }
+          break
+        }
+      }
+      if (!target) throw new Error('no channel of this agent has a pending withdrawal: initiate a withdrawal first')
+
+      const payload = await target.built.client.createPaymentPayload(paymentRequired)
+      const p = payload.payload as { type?: string; voucher?: { maxClaimableAmount?: string } }
+      if (p.type !== 'voucher') throw new Error(`the next payment on ${target.channelId} would be a ${p.type ?? 'non-voucher'} payload (deposit); not sent`)
+      const t0 = performance.now()
+      const res = await fetch(o.url, { headers: { 'PAYMENT-SIGNATURE': encodePaymentSignatureHeader(payload) } })
+      await res.text()
+      const latencyMs = Math.round((performance.now() - t0) * 100) / 100
+      const ph = res.status === 402 ? res.headers.get('PAYMENT-REQUIRED') : null
+      const reason = ph ? decodePaymentRequiredHeader(ph).error : res.status === 200 ? undefined : `HTTP ${res.status}`
+      return { status: res.status, reason, channelId: target.channelId, signedCeiling: p.voucher?.maxClaimableAmount ?? '', latencyMs }
+    },
+
     /** Wipes local voucher state (same salt): the next request recovers from the server's corrective 402. */
     resetState() {
       rmSync(storageDir(), { recursive: true, force: true })
@@ -166,6 +218,7 @@ export function createAgent(o: AgentOptions) {
       const config = channelConfig()
       const ch = await readChannel(computeChannelId(config, o.network))
       const wallet = o.clients.walletFor(o.authorizerKey)
+      withdrawingSalt = salt
       return wallet.writeContract({
         address: o.settlement, abi: batchSettlementABI, functionName: 'initiateWithdraw',
         args: [config as never, ch.balance - ch.totalClaimed], type: 'legacy', chain: o.clients.chain,

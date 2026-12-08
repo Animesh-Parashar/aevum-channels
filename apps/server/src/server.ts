@@ -68,11 +68,11 @@ export async function startServer(cfg: Config, log: (msg: string) => void = cons
     }, 2000),
   ]
 
-  log(`Aevum Channels server (${cfg.mode}) on ${url}`)
+  log(`Aevum Channels server (${cfg.mode}) on ${url}${cfg.webDist ? ' (web lab at /)' : ''}`)
   log(`  settlement ${cfg.settlement}  collector ${cfg.collector}  token ${cfg.token}`)
   log(`  receiver ${cfg.receiver}  receiverAuthorizer ${a.receiverAuthorizer}  facilitator ${a.facilitator}`)
   if (agent) log(`  demo agent payer ${agent.payer}  payerAuthorizer ${agent.payerAuthorizer}`)
-  log(`  withdrawDelay ${cfg.withdrawDelay}s  claim every ${cfg.claimIntervalSecs}s  settle every ${cfg.settleIntervalSecs}s  demo controls ${cfg.demoControls ? 'ON' : 'off'}  P3 cap ${cfg.provisionalCap ?? 'off'}`)
+  log(`  withdrawDelay ${cfg.withdrawDelay}s  claim every ${cfg.claimIntervalSecs}s  settle every ${cfg.settleIntervalSecs}s  demo controls ${cfg.demoControls ? (cfg.demoToken ? 'ON (x-demo-token required)' : 'ON') : 'off'}  P3 cap ${cfg.provisionalCap ?? 'off'}`)
 
   return {
     url, stack, stats, hub, clients,

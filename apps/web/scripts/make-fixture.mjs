@@ -187,6 +187,13 @@ for (let i = 0; i < 3; i++) {
 }
 withdraw.push(ev(0, { type: 'status', data: snap() }))
 
+// ---- agent/stale-voucher: one deliberate voucher on the withdrawing channel, refused with 402 ----
+const WD_PENDING = 'invalid_batch_settlement_evm_withdrawal_pending'
+const staleVoucher = [
+  ev(200, { type: 'request', data: { at: 0, channelId, status: 402, signedCeiling: '216741', latencyMs: 4.1, reason: WD_PENDING } }),
+  ev(10, decision('withdraw.voucher_refused', 'info', `voucher (ceiling 216741) on a channel with a pending withdrawal refused: 402 ${WD_PENDING}`, { channelId })),
+]
+
 // ---- refund ----
 const refund = []
 const rf = tx('refund', 'refund-1', 55_604)
@@ -245,6 +252,10 @@ const fixture = {
     'fork/rollback-claim': { response: { ok: true, message: 'Snapshot → claim → revert done; watch the reconciler (MOCK).' }, events: rollback },
     'fork/warp': { response: { ok: true, message: 'Fork time advanced by 7300 s (MOCK).' }, events: [] },
     'withdraw/initiate': { response: { ok: true, txHash: wi.data.hash, message: 'initiateWithdraw sent (MOCK).' }, events: withdraw },
+    'agent/stale-voucher': {
+      response: { ok: true, status: 402, reason: WD_PENDING, channelId, message: 'the server refused the voucher on the withdrawing channel (402) (MOCK)', result: { signedCeiling: '216741', latencyMs: 4.1 } },
+      events: staleVoucher,
+    },
     refund: { response: { ok: true, txHash: rf.data.hash, message: 'Refund sent (MOCK).' }, events: refund },
   },
 }

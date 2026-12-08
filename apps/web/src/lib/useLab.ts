@@ -7,6 +7,8 @@ const MAX_REQUESTS = 1000
 const MAX_DECISIONS = 300
 /** Without `run.done`, a run is considered over after this long without request events. */
 const IDLE_END_MS = 60_000
+/** Controls added after the first server release: a 404 on these hides only that control. */
+const NEWER_CONTROLS: DemoAction[] = ['deposits/pause', 'agent/stale-voucher']
 
 /** A run of the demo agent started from this page; used to count on-chain txs during it. */
 export interface RunWindow {
@@ -142,6 +144,8 @@ export const initialLabState: LabState = { conn: 'connecting', requests: [], req
 export function useLab(transport: Transport) {
   const [state, dispatch] = useReducer(reducer, initialLabState)
   const lastRequestAt = useRef(0)
+  const configRef = useRef<LabConfig | undefined>(undefined)
+  configRef.current = state.config
 
   const refreshStatus = useCallback(() => {
     transport.getStatus().then(
@@ -202,9 +206,11 @@ export function useLab(transport: Transport) {
         dispatch({ t: 'runStart', requested: Number((body as { requests?: number })?.requests ?? 0) })
       }
       const res = await transport.post(action, body)
-      if (res.httpStatus === 404 || res.httpStatus === 403) {
+      // With DEMO_TOKEN a 403 means a missing/wrong token: keep the controls and show the error.
+      const tokenRefused = res.httpStatus === 403 && configRef.current?.demoControls === 'token'
+      if ((res.httpStatus === 404 || res.httpStatus === 403) && !tokenRefused) {
         // A 404 on a core control means DEMO_CONTROLS is off; fork-only and newer controls just hide themselves.
-        dispatch({ t: 'unavailable', action, all: !action.startsWith('fork/') && action !== 'deposits/pause' })
+        dispatch({ t: 'unavailable', action, all: !action.startsWith('fork/') && !NEWER_CONTROLS.includes(action) })
         if (action === 'agent/run') dispatch({ t: 'runEnd' })
       } else if (action === 'agent/run' && !res.body.ok) {
         dispatch({ t: 'runEnd' })

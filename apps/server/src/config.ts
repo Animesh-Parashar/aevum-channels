@@ -3,6 +3,7 @@
  * Environment configuration. Private keys are read here and never logged: use {@link publicConfig}
  * for anything that leaves the process.
  */
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AEVUM_RECOMMENDED } from '@aevum-channels/settlement-policy'
@@ -71,6 +72,10 @@ export interface Config {
   port: number
   host: string
   demoControls: boolean
+  /** When set (and demo controls are on), every POST /api/demo/* needs header `x-demo-token: <token>`. Never exposed. */
+  demoToken?: string
+  /** Directory of the built web lab served at `/` (same origin as /api); undefined = not served. */
+  webDist?: string
   /** P3 per-channel provisional credit cap (base units); undefined = off. */
   provisionalCap?: bigint
   provisionalGlobalCap?: bigint
@@ -86,6 +91,8 @@ export interface Config {
 }
 
 const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
+/** `pnpm --filter @aevum-channels/web build` output. */
+const DEFAULT_WEB_DIST = join(APP_DIR, '../web/dist')
 
 function key(env: NodeJS.ProcessEnv, name: string): Hex | undefined {
   const v = env[name]?.trim()
@@ -148,6 +155,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT ?? 8402),
     host: env.HOST ?? '127.0.0.1',
     demoControls: env.DEMO_CONTROLS === '1',
+    demoToken: env.DEMO_TOKEN?.trim() || undefined,
+    webDist: env.WEB_DIST === '0' ? undefined : env.WEB_DIST || (existsSync(join(DEFAULT_WEB_DIST, 'index.html')) ? DEFAULT_WEB_DIST : undefined),
     provisionalCap: big(env.PROVISIONAL_CAP),
     provisionalGlobalCap: big(env.PROVISIONAL_GLOBAL_CAP),
     stateDir: env.STATE_DIR || join(APP_DIR, '.aevum-state', mode),
@@ -196,6 +205,7 @@ export function publicConfig(cfg: Config) {
       settleIntervalSecs: cfg.settleIntervalSecs,
       provisionalCap: cfg.provisionalCap?.toString() ?? null,
     },
-    demoControls: cfg.demoControls,
+    /** false = off; true = open; "token" = POST /api/demo/* need header `x-demo-token` (DEMO_TOKEN). */
+    demoControls: cfg.demoControls ? (cfg.demoToken ? ('token' as const) : true) : false,
   }
 }

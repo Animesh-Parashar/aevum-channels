@@ -8,7 +8,7 @@ import { OrdinaryRequest } from './components/OrdinaryRequest'
 import { AddressLink, Amount, Badge, LabContext, MockTag, TxLink } from './components/primitives'
 import { SettlementMachine } from './components/SettlementMachine'
 import { formatInt, formatMs, formatTime } from './lib/format'
-import type { PostResult, Transport } from './lib/transport'
+import { getDemoToken, setDemoToken, type PostResult, type Transport } from './lib/transport'
 import type { Decision, OnchainTx } from './lib/types'
 import { pickChannel, useDerived, useLab } from './lib/useLab'
 
@@ -121,6 +121,7 @@ export function App({ transport }: { transport: Transport }) {
           </div>
           <main id="steps" className="steps">
             <DemoDisabledNote />
+            {config?.demoControls === 'token' && !transport.mock && <DemoTokenInput />}
             <TestnetControlsNote mode={mode} />
 
             <Step
@@ -336,6 +337,17 @@ export function App({ transport }: { transport: Transport }) {
                   Refund
                 </ActionButton>
               </div>
+              <div className="sub-box">
+                <h3 className="h-small">Paying on the withdrawing channel</h3>
+                <p className="small">
+                  After a withdrawal starts, the built-in agent moves to a fresh channel, so the refusal never shows on its own. This button makes the agent deliberately sign one
+                  more voucher on the channel with the pending withdrawal and send it. The server should answer <strong>402</strong>{' '}
+                  <code>invalid_batch_settlement_evm_withdrawal_pending</code>. No transaction is sent.
+                </p>
+                <ActionButton action="agent/stale-voucher" variant="danger" renderResult={(r) => <StaleVoucherResult r={r} />}>
+                  Try to pay on the withdrawing channel
+                </ActionButton>
+              </div>
               <h3 className="h-small">Policy reaction</h3>
               <DecisionLog decisions={decisions} filter={matches(/^withdraw\.|claim\.triggered|deadline|agent\.|refund|run\.done/i)} limit={8} label="Withdrawal and recovery decisions" />
               {refusedAfterWithdraw.length > 0 && (
@@ -405,6 +417,64 @@ export function App({ transport }: { transport: Transport }) {
         </footer>
       </DemoContext.Provider>
     </LabContext.Provider>
+  )
+}
+
+function DemoTokenInput() {
+  const [token, setToken] = useState(getDemoToken)
+  return (
+    <div className="note">
+      <label className="small">
+        This server protects its demo controls with a token. Demo token{' '}
+        <input
+          type="password"
+          autoComplete="off"
+          value={token}
+          onChange={(e) => {
+            setToken(e.target.value)
+            setDemoToken(e.target.value.trim())
+          }}
+          aria-describedby="demo-token-hint"
+        />
+      </label>{' '}
+      <span id="demo-token-hint" className="small muted">
+        kept in this tab only (sessionStorage), sent as <code>x-demo-token</code>
+      </span>
+    </div>
+  )
+}
+
+function StaleVoucherResult({ r }: { r: PostResult }) {
+  const b = r.body
+  if (b.status === undefined) return null
+  const refused = b.status === 402 && b.reason === 'invalid_batch_settlement_evm_withdrawal_pending'
+  return (
+    <dl className="facts facts-grid result-facts">
+      <div className="row">
+        <dt>Server answer</dt>
+        <dd>
+          <Badge tone={refused ? 'ok' : 'alert'}>HTTP {b.status}</Badge> {b.reason && <code className="mono">{b.reason}</code>}
+        </dd>
+      </div>
+      <div className="row">
+        <dt>Channel</dt>
+        <dd>
+          {b.channelId ? (
+            <code className="mono" title={b.channelId}>
+              {b.channelId.slice(0, 10)}…
+            </code>
+          ) : (
+            '—'
+          )}
+        </dd>
+      </div>
+      <div className="row">
+        <dt>Voucher ceiling</dt>
+        <dd>
+          <Amount value={str(b.result?.signedCeiling)} />
+        </dd>
+      </div>
+    </dl>
   )
 }
 

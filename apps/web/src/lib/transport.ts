@@ -34,6 +34,26 @@ export interface Transport {
 
 const EVENT_TYPES = ['request', 'decision', 'tx', 'status'] as const
 
+/** sessionStorage key of the demo token (servers with `DEMO_TOKEN`; sent as `x-demo-token`). */
+export const DEMO_TOKEN_KEY = 'aevum-demo-token'
+
+export function getDemoToken(): string {
+  try {
+    return sessionStorage.getItem(DEMO_TOKEN_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setDemoToken(token: string): void {
+  try {
+    if (token) sessionStorage.setItem(DEMO_TOKEN_KEY, token)
+    else sessionStorage.removeItem(DEMO_TOKEN_KEY)
+  } catch {
+    /* storage unavailable: the token just is not remembered */
+  }
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url, { headers: { accept: 'application/json' } })
   if (!r.ok) throw new Error(`${url} answered HTTP ${r.status}`)
@@ -108,9 +128,10 @@ export function liveTransport(base = '/api'): Transport {
 
     async post(action, body) {
       try {
+        const token = getDemoToken()
         const r = await fetch(`${base}/demo/${action}`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          headers: { 'content-type': 'application/json', accept: 'application/json', ...(token ? { 'x-demo-token': token } : {}) },
           body: JSON.stringify(body ?? {}),
         })
         let parsed: DemoResponse
