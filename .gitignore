@@ -1,0 +1,20 @@
+# build
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+node_modules/
+dist/
+.next/
+# secrets / local state
+.env
+.env.*
+!.env.example
+*.keystore
+keystore/
+data/
+*.sqlite
+*.db
+# editors
+.vscode/
+.idea/
+.DS_Store
