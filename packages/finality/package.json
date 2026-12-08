@@ -1,0 +1,29 @@
+{
+  "name": "@aevum-channels/finality",
+  "version": "0.1.0",
+  "description": "Settlement-tier tracking (trusted / virtual / verified) for QDay Aevum and other Polygon CDK zkEVM chains, with tag/depth fallback.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.ts"
+  },
+  "peerDependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "viem": "^2.21.0",
+    "vitest": "^3.0.0"
+  }
+}
