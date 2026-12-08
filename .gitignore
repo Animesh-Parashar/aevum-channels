@@ -18,3 +18,6 @@ data/
 .vscode/
 .idea/
 .DS_Store
+# local runtime state written by demo servers / agents
+.aevum-state/
+*.log

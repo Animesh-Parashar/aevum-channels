@@ -1,0 +1,10 @@
+{
+  "name": "aevum-channels",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "pnpm -r --filter './x402-ts/**' --filter './packages/**' run build",
+    "test": "pnpm -r run test"
+  }
+}

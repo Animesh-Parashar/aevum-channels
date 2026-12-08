@@ -1,0 +1,8 @@
+packages:
+  - "x402-ts/packages/core"
+  - "x402-ts/packages/mechanisms/evm"
+  - "x402-ts/packages/http/express"
+  - "x402-ts/packages/http/fetch"
+  - "packages/*"
+  - "apps/*"
+  - "bench"
