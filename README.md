@@ -65,7 +65,7 @@ These numbers come from the Aevum testnet run in `bench/results/channel-testnet-
 You need Node ≥ 22.18, pnpm 9 and Foundry (`anvil`; `forge` only for the contract targets).
 
 ```sh
-git clone --recurse-submodules <this repo> && cd aevum-channels
+git clone --recurse-submodules https://github.com/Animesh-Parashar/aevum-channels && cd aevum-channels
 pnpm install
 pnpm build                      # builds the vendored x402 packages and packages/*
 ```

@@ -114,7 +114,7 @@ The full unified diff is `x402-ts/aevum-sdk.patch`. Apply it from the repo root 
 ## Reproduce the diff
 
 ```sh
-git clone --recurse-submodules <this repo> && cd aevum-channels
+git clone --recurse-submodules https://github.com/Animesh-Parashar/aevum-channels && cd aevum-channels
 
 # Contracts: vendor snapshot vs now
 git diff ff7f066 HEAD -- contracts/foundry.toml contracts/src contracts/lib
