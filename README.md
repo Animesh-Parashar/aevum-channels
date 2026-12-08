@@ -105,6 +105,10 @@ make test-fork       # test/aevum/AevumFork.t.sol against a fork of Aevum testne
 make check-shanghai  # fails if any compiled contract contains TLOAD/TSTORE/MCOPY/BLOBHASH/BLOBBASEFEE
 ```
 
+Results on a fresh clone of this repository: `make test` passes 213 tests (212 upstream + the invariant suite of
+5 invariants, 256 runs) and skips the 8 Aevum fork tests, which `make test-fork` runs (8/8);
+`make check-shanghai` reports 14 bytecode blobs Shanghai-safe.
+
 **TypeScript tests:**
 
 ```sh
@@ -115,8 +119,8 @@ pnpm --filter <pkg> test
 |---|---:|---:|
 | `@aevum-channels/finality` | 1 | 18 |
 | `@aevum-channels/settlement-policy` | 5 | 25 |
-| `@aevum-channels/server` (incl. a 50-request fork integration test; needs `anvil`) | 3 | 20 |
-| `@aevum-channels/web` | 4 | 17 |
+| `@aevum-channels/server` (incl. fork integration tests; need `anvil`) | 4 | 26 |
+| `@aevum-channels/web` | 5 | 21 |
 | SDK registry patch (`x402-ts/packages/mechanisms/evm/test/unit/batch-settlement/deployments.test.ts`) | 1 | 13 |
 
 ## Repository map
