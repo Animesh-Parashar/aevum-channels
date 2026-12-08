@@ -40,6 +40,16 @@ describe('upstream behaviour being guarded against (no reconciler)', () => {
 })
 
 describe('TierReconciler', () => {
+  it('regression: poll() on an empty journal does not disable later polls', async () => {
+    const { host, rec, journal } = setup()
+    await rec.poll() // nothing to reconcile yet (the state at server boot)
+    await rec.poll()
+    const [r] = await host.claim()
+    rec.hooks().onClaim(r)
+    await rec.poll()
+    expect(journal.get(r.transaction)!.state).toBe('TRUSTED')
+  })
+
   it('KEY: claim journaled → TRUSTED → ROLLED_BACK lowers the row to on-chain value and re-claims', async () => {
     const { storage, chain, host, rec, log, journal } = setup()
     const [r] = await host.claim()

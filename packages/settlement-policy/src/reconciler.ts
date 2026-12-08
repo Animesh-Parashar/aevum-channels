@@ -69,20 +69,21 @@ export class TierReconciler {
 
   /** One reconciliation pass over all non-terminal entries. Concurrent calls share one pass. */
   poll(): Promise<void> {
-    this.#polling ??= (async () => {
-      try {
-        for (const e of this.#o.journal.active()) {
-          try {
-            await this.#step(e)
-          } catch (err) {
-            this.#o.log.add({ type: 'reconcile.error', level: 'warn', message: `reconcile ${e.kind} failed: ${String(err)}`, txHash: e.hash })
-          }
-        }
-      } finally {
-        this.#polling = undefined
-      }
-    })()
+    // Clear the shared promise in `.finally()`, which always runs after the assignment. An
+    // in-body `finally` would run before `??=` assigns when there is nothing to await (empty
+    // journal), leaving a settled promise cached and turning every later poll() into a no-op.
+    this.#polling ??= this.#pass().finally(() => (this.#polling = undefined))
     return this.#polling
+  }
+
+  async #pass(): Promise<void> {
+    for (const e of this.#o.journal.active()) {
+      try {
+        await this.#step(e)
+      } catch (err) {
+        this.#o.log.add({ type: 'reconcile.error', level: 'warn', message: `reconcile ${e.kind} failed: ${String(err)}`, txHash: e.hash })
+      }
+    }
   }
 
   #transition(e: JournalEntry, state: TxState, patch: Partial<JournalEntry> = {}, level: 'info' | 'warn' = 'info'): JournalEntry {
