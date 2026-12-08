@@ -3,7 +3,8 @@ import type { PaymentRequirements } from "@x402/core/types";
 import { getAddress } from "viem";
 import type { ClientEvmSigner } from "../../signer";
 import { batchSettlementABI } from "../abi";
-import { BATCH_SETTLEMENT_ADDRESS, MIN_WITHDRAW_DELAY } from "../constants";
+import { MIN_WITHDRAW_DELAY } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import type {
   BatchSettlementChannelStateExtra,
   BatchSettlementPaymentRequirementsExtra,
@@ -255,6 +256,7 @@ export async function recoverChannel(
   const [chBalance, chTotalClaimed] = await readChannelBalanceAndTotalClaimed(
     deps.signer,
     channelId,
+    paymentRequirements.network,
   );
 
   const ctx: BatchSettlementClientContext = {
@@ -272,17 +274,19 @@ export async function recoverChannel(
  *
  * @param signer - Signer providing `readContract`.
  * @param channelId - The `bytes32` channel id to query.
+ * @param networkOrChainId - CAIP-2 network or chain id selecting the settlement deployment.
  * @returns Tuple of `[balance, totalClaimed]` as bigints.
  */
 export async function readChannelBalanceAndTotalClaimed(
   signer: ClientEvmSigner,
   channelId: `0x${string}`,
+  networkOrChainId: string | number,
 ): Promise<[bigint, bigint]> {
   if (!signer.readContract) {
     throw new Error("readChannelBalanceAndTotalClaimed requires ClientEvmSigner.readContract");
   }
   return (await signer.readContract({
-    address: BATCH_SETTLEMENT_ADDRESS,
+    address: getBatchSettlementAddresses(networkOrChainId).settlement,
     abi: batchSettlementABI,
     functionName: "channels",
     args: [channelId],

@@ -7,7 +7,7 @@ import type {
   BatchSettlementClaimPayload,
 } from "../types";
 import { batchSettlementABI } from "../abi";
-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import { signClaimBatch } from "../authorizerSigner";
 import * as Errors from "../errors";
 import { truncateErrorMessage } from "../../utils";
@@ -34,7 +34,7 @@ async function readFailedClaimChannelState(
   }
   try {
     const channelId = computeChannelId(payload.claims[0].voucher.channel, network);
-    return toChannelStateExtra(channelId, await readChannelState(signer, channelId));
+    return toChannelStateExtra(channelId, await readChannelState(signer, channelId, network));
   } catch {
     return undefined;
   }
@@ -113,7 +113,7 @@ export async function executeClaimWithSignature(
 
   try {
     await signer.readContract({
-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+      address: getBatchSettlementAddresses(network).settlement,
       abi: batchSettlementABI,
       functionName: "claimWithSignature",
       args: [claimArgs, sig],
@@ -132,7 +132,7 @@ export async function executeClaimWithSignature(
 
   try {
     const tx = await signer.writeContract({
-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+      address: getBatchSettlementAddresses(network).settlement,
       abi: batchSettlementABI,
       functionName: "claimWithSignature",
       args: [claimArgs, sig],

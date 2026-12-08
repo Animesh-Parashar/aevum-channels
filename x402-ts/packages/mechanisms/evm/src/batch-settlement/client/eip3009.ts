@@ -2,7 +2,8 @@ import { PaymentRequirements, PaymentPayloadResult } from "@x402/core/types";
 import { getAddress } from "viem";
 import { ClientEvmSigner } from "../../signer";
 import { ChannelConfig, BatchSettlementDepositPayload } from "../types";
-import { ERC3009_DEPOSIT_COLLECTOR_ADDRESS, receiveAuthorizationTypes } from "../constants";
+import { receiveAuthorizationTypes } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import { createNonce, getEvmChainId } from "../../utils";
 import { signVoucher } from "./voucher";
 import { computeChannelId } from "../utils";
@@ -60,7 +61,7 @@ export async function createBatchSettlementEIP3009DepositPayload(
     primaryType: "ReceiveWithAuthorization",
     message: {
       from: getAddress(signer.address),
-      to: getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS),
+      to: getBatchSettlementAddresses(chainId).erc3009DepositCollector,
       value: BigInt(depositAmount),
       validAfter: BigInt(0),
       validBefore: BigInt(now + paymentRequirements.maxTimeoutSeconds),

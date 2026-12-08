@@ -2,7 +2,8 @@ import { PaymentRequirements, VerifyResponse } from "@x402/core/types";
 import { getAddress, isAddressEqual, parseErc6492Signature } from "viem";
 import { FacilitatorEvmSigner } from "../../signer";
 import { BatchSettlementDepositPayload } from "../types";
-import { ERC3009_DEPOSIT_COLLECTOR_ADDRESS, receiveAuthorizationTypes } from "../constants";
+import { receiveAuthorizationTypes } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import { buildErc3009CollectorData, buildErc3009DepositNonce } from "../encoding";
 import * as Errors from "../errors";
 import { erc3009AuthorizationTimeInvalidReason } from "./utils";
@@ -33,10 +34,13 @@ export type Erc3009DepositVerifyResult = {
 /**
  * Returns the collector contract used for EIP-3009 deposits.
  *
+ * @param networkOrChainId - CAIP-2 network or chain id selecting the deployment.
  * @returns ERC-3009 deposit collector address.
  */
-export function getEip3009DepositCollectorAddress(): `0x${string}` {
-  return getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS);
+export function getEip3009DepositCollectorAddress(
+  networkOrChainId: string | number,
+): `0x${string}` {
+  return getBatchSettlementAddresses(networkOrChainId).erc3009DepositCollector;
 }
 
 /**
@@ -207,7 +211,7 @@ async function verifyReceiveAuth(
     primaryType: "ReceiveWithAuthorization",
     message: {
       from: getAddress(params.payer),
-      to: getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS),
+      to: getBatchSettlementAddresses(params.chainId).erc3009DepositCollector,
       value: BigInt(params.amount),
       validAfter: params.validAfter,
       validBefore: params.validBefore,

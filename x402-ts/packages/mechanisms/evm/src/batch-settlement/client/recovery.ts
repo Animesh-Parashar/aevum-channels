@@ -96,6 +96,7 @@ export async function recoverFromSignature(
   const [chBalance, chTotalClaimed] = await readChannelBalanceAndTotalClaimed(
     deps.signer,
     channelId,
+    accept.network,
   );
 
   if (charged < chTotalClaimed) {
@@ -161,6 +162,7 @@ export async function recoverFromOnChainState(
   const [chBalance, chTotalClaimed] = await readChannelBalanceAndTotalClaimed(
     deps.signer,
     channelId,
+    accept.network,
   );
 
   const ctx: BatchSettlementClientContext = {

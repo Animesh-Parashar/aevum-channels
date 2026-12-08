@@ -11,7 +11,7 @@ import type {
   ChannelState,
 } from "../types";
 import { batchSettlementABI } from "../abi";
-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import { computeChannelId } from "../utils";
 import { signClaimBatch, signRefund } from "../authorizerSigner";
 import * as Errors from "../errors";
@@ -79,15 +79,20 @@ function getRefundableAmount(
  *
  * @param logs - Receipt logs.
  * @param channelId - The refunded channel.
+ * @param network - CAIP-2 network selecting the settlement deployment.
  * @returns Balance after that deposit, or `undefined` when the receipt has none or the result is negative.
  */
-function eventRefundBalance(logs: readonly Log[], channelId: `0x${string}`): bigint | undefined {
+function eventRefundBalance(
+  logs: readonly Log[],
+  channelId: `0x${string}`,
+  network: string,
+): bigint | undefined {
   let balance: bigint | undefined;
   let depositAt = -1;
   for (let index = 0; index < logs.length; index++) {
     const log = logs[index];
     if (log === undefined) continue;
-    const deposited = findChannelEvents([log], "Deposited", channelId)[0];
+    const deposited = findChannelEvents([log], "Deposited", channelId, network)[0];
     if (!deposited) continue;
     balance = deposited.args.newBalance;
     depositAt = index;
@@ -96,7 +101,7 @@ function eventRefundBalance(logs: readonly Log[], channelId: `0x${string}`): big
   for (let index = depositAt + 1; index < logs.length; index++) {
     const log = logs[index];
     if (log === undefined) continue;
-    const refunded = findChannelEvents([log], "Refunded", channelId)[0];
+    const refunded = findChannelEvents([log], "Refunded", channelId, network)[0];
     if (!refunded || refunded.args.amount <= 0n) continue;
     const next = balance - refunded.args.amount;
     if (next < 0n) return undefined;
@@ -145,6 +150,7 @@ function preReadRefundBalance(
  * @param claimedTotal - Last `Claimed.newTotalClaimed` in the receipt, if any.
  * @param refundNonce - Nonce the refund consumed.
  * @param withdrawDelay - Channel withdraw delay in seconds.
+ * @param network - CAIP-2 network selecting the settlement deployment.
  * @returns Post-refund channel state. `balance` is absent when it cannot be derived safely.
  */
 function deriveRefundState(
@@ -155,11 +161,12 @@ function deriveRefundState(
   claimedTotal: bigint | undefined,
   refundNonce: bigint,
   withdrawDelay: number,
+  network: string,
 ): RefundChannelState {
-  const eventBalance = eventRefundBalance(logs, channelId);
+  const eventBalance = eventRefundBalance(logs, channelId, network);
   if (
     eventBalance === undefined &&
-    findChannelEvents(logs, "ChannelClosed", channelId).length > 0
+    findChannelEvents(logs, "ChannelClosed", channelId, network).length > 0
   ) {
     return { balance: 0n, totalClaimed: 0n, withdrawRequestedAt: 0, refundNonce: refundNonce + 1n };
   }
@@ -225,12 +232,12 @@ async function reconcilePendingRefund(
         return receiptLogsUnavailableResponse(tx, network, payer);
       }
       const refundedAmount =
-        findChannelEvents(receipt.logs, "Refunded", channelId)[0]?.args.amount ?? 0n;
+        findChannelEvents(receipt.logs, "Refunded", channelId, network)[0]?.args.amount ?? 0n;
       if (refundedAmount <= 0n) {
         return missingRefundedEventResponse(tx, network, payer);
       }
       // A throw here, including a failed read, is reported as settlement_pending.
-      const state = await readChannelState(signer, channelId);
+      const state = await readChannelState(signer, channelId, network);
       if (state.refundNonce <= BigInt(payload.refundNonce)) {
         throw new Error("refund confirmed but the channel state is not visible yet");
       }
@@ -332,7 +339,7 @@ export async function executeRefundWithSignature(
 
     let preState: OnchainChannelState;
     try {
-      preState = await readChannelState(signer, channelId);
+      preState = await readChannelState(signer, channelId, network);
     } catch (e) {
       return {
         success: false,
@@ -344,7 +351,7 @@ export async function executeRefundWithSignature(
         network,
       };
     }
-    const contractAddr = getAddress(BATCH_SETTLEMENT_ADDRESS);
+    const contractAddr = getBatchSettlementAddresses(network).settlement;
     const refundableAmount = getRefundableAmount(payload, preState, channelId, network);
 
     if (refundableAmount === 0n) {
@@ -481,12 +488,12 @@ export async function executeRefundWithSignature(
               return receiptLogsUnavailableResponse(tx, network, payload.channelConfig.payer);
             }
             const refundedAmount =
-              findChannelEvents(receipt.logs, "Refunded", channelId)[0]?.args.amount ?? 0n;
+              findChannelEvents(receipt.logs, "Refunded", channelId, network)[0]?.args.amount ?? 0n;
             if (refundedAmount <= 0n) {
               return missingRefundedEventResponse(tx, network, payload.channelConfig.payer);
             }
 
-            const claimed = findChannelEvents(receipt.logs, "Claimed", channelId);
+            const claimed = findChannelEvents(receipt.logs, "Claimed", channelId, network);
             const postState = deriveRefundState(
               preState,
               receipt.logs,
@@ -495,6 +502,7 @@ export async function executeRefundWithSignature(
               claimed[claimed.length - 1]?.args.newTotalClaimed,
               BigInt(payload.refundNonce),
               payload.channelConfig.withdrawDelay,
+              network,
             );
 
             return {

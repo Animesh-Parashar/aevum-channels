@@ -3,7 +3,8 @@ import type { Network, SettleResponse } from "@x402/core/types";
 import { verifyECDSA, verifyHashSignatureWithCode } from "../../shared/verifySignature";
 import { FacilitatorEvmSigner } from "../../signer";
 import { multicall } from "../../multicall";
-import { BATCH_SETTLEMENT_ADDRESS, voucherTypes } from "../constants";
+import { voucherTypes } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import { batchSettlementABI } from "../abi";
 import type { ChannelConfig, ChannelState } from "../types";
 import { getBatchSettlementEip712Domain, isContractRecoverableSignature } from "../utils";
@@ -165,13 +166,15 @@ export type OnchainChannelState = ChannelState & { withdrawAmount: bigint; readA
  *
  * @param signer - Facilitator signer for onchain reads.
  * @param channelId - The `bytes32` channel id.
+ * @param networkOrChainId - CAIP-2 network or chain id selecting the settlement deployment.
  * @returns Fresh {@link OnchainChannelState}.
  */
 export async function readChannelState(
   signer: FacilitatorEvmSigner,
   channelId: `0x${string}`,
+  networkOrChainId: string | number,
 ): Promise<OnchainChannelState> {
-  const target = getAddress(BATCH_SETTLEMENT_ADDRESS);
+  const target = getBatchSettlementAddresses(networkOrChainId).settlement;
   const readAt = Date.now();
   const mcResults = await multicall(signer.readContract.bind(signer), [
     { address: target, abi: batchSettlementABI, functionName: "channels", args: [channelId] },
@@ -226,12 +229,18 @@ export function toChannelStateExtra(channelId: `0x${string}`, state: ChannelStat
  * @param logs - Receipt logs.
  * @param eventName - Channel-scoped event to decode.
  * @param channelId - The `bytes32` channel id.
+ * @param networkOrChainId - CAIP-2 network or chain id selecting the settlement deployment.
  * @returns Decoded events for the channel, in log order.
  */
 export function findChannelEvents<
   TEventName extends "Deposited" | "Claimed" | "Refunded" | "ChannelClosed",
->(logs: readonly Log[], eventName: TEventName, channelId: `0x${string}`) {
-  const contract = getAddress(BATCH_SETTLEMENT_ADDRESS);
+>(
+  logs: readonly Log[],
+  eventName: TEventName,
+  channelId: `0x${string}`,
+  networkOrChainId: string | number,
+) {
+  const contract = getBatchSettlementAddresses(networkOrChainId).settlement;
   return parseEventLogs({
     abi: batchSettlementABI,
     eventName,

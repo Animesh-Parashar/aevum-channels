@@ -48,3 +48,9 @@ export type {
   SettleResult,
   RefundResult,
 } from "./channelManager";
+export {
+  registerBatchSettlementDeployment,
+  unregisterBatchSettlementDeployment,
+  getBatchSettlementAddresses,
+} from "../deployments";
+export type { BatchSettlementDeployment } from "../deployments";

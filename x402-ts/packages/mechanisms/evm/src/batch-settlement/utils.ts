@@ -1,7 +1,6 @@
 import { concat, getAddress, hashTypedData, isHex, padHex, slice, toHex } from "viem";
 import type { PaymentRequirements, VerifyResponse } from "@x402/core/types";
 import {
-  BATCH_SETTLEMENT_ADDRESS,
   BATCH_SETTLEMENT_DOMAIN,
   MAX_WITHDRAW_DELAY,
   MIN_WITHDRAW_DELAY,
@@ -15,6 +14,7 @@ import type {
   ChannelConfig,
 } from "./types";
 import { getEvmChainId } from "../utils";
+import { getBatchSettlementAddresses } from "./deployments";
 import { isCanonicalEcdsaSignature, verifyECDSA } from "../shared/verifySignature";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -154,7 +154,7 @@ export function getBatchSettlementEip712Domain(chainId: number) {
   return {
     ...BATCH_SETTLEMENT_DOMAIN,
     chainId,
-    verifyingContract: getAddress(BATCH_SETTLEMENT_ADDRESS),
+    verifyingContract: getBatchSettlementAddresses(chainId).settlement,
   } as const;
 }
 

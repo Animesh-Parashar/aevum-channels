@@ -13,6 +13,7 @@
 import { decodeFunctionData, parseEventLogs, type Hex } from "viem";
 import { batchSettlementABI } from "./abi";
 import { BATCH_SETTLEMENT_ADDRESS } from "./constants";
+import { getBatchSettlementAddresses } from "./deployments";
 import { parseChargeCountsMetadata, type ChargeCountsMetadata } from "./chargeCounts";
 import { computeChannelId } from "./utils";
 
@@ -120,10 +121,18 @@ function collectClaimRows(calldata: Hex): ClaimRow[] | undefined {
  * transaction cannot forge a `Claimed` for a channel.
  *
  * @param receiptLogs - Receipt `logs` for the transaction.
+ * @param networkOrChainId - Network selecting the settlement deployment; canonical when omitted.
  * @returns The contract's `Claimed` events, in log order.
  */
-function readClaimedEvents(receiptLogs: readonly unknown[]): ClaimedEntry[] {
-  const contract = BATCH_SETTLEMENT_ADDRESS.toLowerCase();
+function readClaimedEvents(
+  receiptLogs: readonly unknown[],
+  networkOrChainId?: string | number,
+): ClaimedEntry[] {
+  const contract = (
+    networkOrChainId === undefined
+      ? BATCH_SETTLEMENT_ADDRESS
+      : getBatchSettlementAddresses(networkOrChainId).settlement
+  ).toLowerCase();
   const fromContract = receiptLogs.filter(log => {
     const address = (log as { address?: unknown } | null)?.address;
     return typeof address === "string" && address.toLowerCase() === contract;
@@ -157,11 +166,15 @@ function readClaimedEvents(receiptLogs: readonly unknown[]): ClaimedEntry[] {
  * actually applied: a row applied when `claimKey(row.channelId, row.totalClaimed)` is in the set.
  *
  * @param receiptLogs - Receipt `logs` for the transaction.
+ * @param networkOrChainId - Network selecting the settlement deployment; canonical when omitted.
  * @returns Keys of `Claimed` events emitted by `x402BatchSettlement`.
  */
-export function claimedRowKeysFromLogs(receiptLogs: readonly unknown[] | undefined): Set<string> {
+export function claimedRowKeysFromLogs(
+  receiptLogs: readonly unknown[] | undefined,
+  networkOrChainId?: string | number,
+): Set<string> {
   return new Set(
-    readClaimedEvents(receiptLogs ?? []).map(event =>
+    readClaimedEvents(receiptLogs ?? [], networkOrChainId).map(event =>
       claimKey(event.channelId, event.newTotalClaimed),
     ),
   );
@@ -222,7 +235,7 @@ export function decodeClaimAttestation(
   const parsedCounts = parseChargeCountsMetadata(metadata);
   const chargeCounts = parsedCounts?.length === rows.length ? parsedCounts : undefined;
   const claimedEvents = new Map(
-    readClaimedEvents(receiptLogs).map(event => [
+    readClaimedEvents(receiptLogs, network).map(event => [
       claimKey(event.channelId, event.newTotalClaimed),
       event,
     ]),

@@ -20,7 +20,7 @@ import type { AuthorizerSigner, BatchSettlementFacilitatorEvmSigner } from "../t
 import { verifyDeposit, settleDeposit } from "./deposit";
 import { verifyVoucher } from "./voucher";
 import { executeClaimWithSignature } from "./claim";
-import { executeSettle } from "./settle";
+import { executeSettle, SETTLE_GAS_LIMIT } from "./settle";
 import { executeRefundWithSignature } from "./refund";
 import { resolveDataSuffix } from "../../shared/extensions";
 import * as Errors from "../errors";
@@ -52,6 +52,13 @@ export interface BatchSettlementEvmSchemeConfig {
    * @default false
    */
   delegatedRefund?: boolean;
+  /**
+   * Gas limit for `settle(receiver, token)` transactions. Override for deployments whose
+   * `settle` costs more than the canonical build (e.g. a storage-based reentrancy guard).
+   *
+   * @default SETTLE_GAS_LIMIT (120_000)
+   */
+  settleGasLimit?: bigint;
 }
 
 /**
@@ -91,6 +98,7 @@ export class BatchSettlementEvmScheme implements SchemeNetworkFacilitator {
     this.config = {
       eip6492AllowedFactories: config?.eip6492AllowedFactories ?? [],
       delegatedRefund: config?.delegatedRefund ?? false,
+      settleGasLimit: config?.settleGasLimit ?? SETTLE_GAS_LIMIT,
     };
     this.pendingStore = config?.pendingSettlementStore ?? new InMemoryPendingSettlementStore();
   }
@@ -237,7 +245,13 @@ export class BatchSettlementEvmScheme implements SchemeNetworkFacilitator {
     }
 
     if (isBatchSettlementSettlePayload(rawPayload)) {
-      return executeSettle(this.signer, rawPayload, requirements, dataSuffix);
+      return executeSettle(
+        this.signer,
+        rawPayload,
+        requirements,
+        dataSuffix,
+        this.config.settleGasLimit,
+      );
     }
 
     return {

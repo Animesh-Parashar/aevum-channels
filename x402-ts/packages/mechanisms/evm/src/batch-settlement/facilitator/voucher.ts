@@ -23,21 +23,23 @@ import {
  * @param signer - Facilitator signer for onchain reads.
  * @param channelId - The `bytes32` channel id.
  * @param minBalance - Balance the channel must cover.
+ * @param network - CAIP-2 network selecting the settlement deployment.
  * @returns The first covering read, or the last read.
  */
 async function readChannelStateCovering(
   signer: FacilitatorEvmSigner,
   channelId: `0x${string}`,
   minBalance: bigint,
+  network: string,
 ): Promise<ChannelState> {
   const floor = minBalance > 0n ? minBalance : 1n;
-  let state = await readChannelState(signer, channelId);
+  let state = await readChannelState(signer, channelId, network);
   for (const delayMs of CHANNEL_STATE_REREAD_DELAYS_MS) {
     if (state.balance >= floor) {
       break;
     }
     await new Promise(resolve => setTimeout(resolve, delayMs));
-    state = await readChannelState(signer, channelId);
+    state = await readChannelState(signer, channelId, network);
   }
   return state;
 }
@@ -98,7 +100,12 @@ export async function verifyVoucher(
   }
 
   const maxClaimableAmount = BigInt(voucher.maxClaimableAmount);
-  const state = await readChannelStateCovering(signer, channelId, maxClaimableAmount);
+  const state = await readChannelStateCovering(
+    signer,
+    channelId,
+    maxClaimableAmount,
+    requirements.network,
+  );
 
   if (state.balance === 0n) {
     return { isValid: false, invalidReason: Errors.ErrChannelNotFound, payer: channelConfig.payer };

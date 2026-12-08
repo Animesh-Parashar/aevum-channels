@@ -9,3 +9,9 @@ export {
 export type { ChargeCountsMetadata } from "./chargeCounts";
 export { decodeClaimAttestation } from "./attestation";
 export type { ClaimAttestation, ClaimAttestationRow } from "./attestation";
+export {
+  registerBatchSettlementDeployment,
+  unregisterBatchSettlementDeployment,
+  getBatchSettlementAddresses,
+} from "./deployments";
+export type { BatchSettlementDeployment } from "./deployments";

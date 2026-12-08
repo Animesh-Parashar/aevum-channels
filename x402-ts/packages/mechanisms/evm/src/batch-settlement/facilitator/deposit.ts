@@ -16,7 +16,7 @@ import {
   ChannelState,
 } from "../types";
 import { batchSettlementABI, erc20BalanceOfABI } from "../abi";
-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import { finalHashFromTwoRequestSend, getEvmChainId, truncateErrorMessage } from "../../utils";
 import { multicall } from "../../multicall";
 import * as Errors from "../errors";
@@ -183,6 +183,7 @@ async function verifyDepositPreState(
       payload,
       depositAmount,
       execution,
+      requirements.network,
     );
     if (!simulationSucceeded) {
       return { isValid: false, invalidReason: Errors.ErrDepositSimulationFailed, payer };
@@ -190,7 +191,7 @@ async function verifyDepositPreState(
   } else if (!execution.skipDirectSimulation) {
     try {
       await signer.readContract({
-        address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+        address: getBatchSettlementAddresses(requirements.network).settlement,
         abi: batchSettlementABI,
         functionName: "deposit",
         args: [
@@ -273,7 +274,7 @@ async function verifySharedDepositState(
 
   const mcResults = await multicall(signer.readContract.bind(signer), [
     {
-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+      address: getBatchSettlementAddresses(requirements.network).settlement,
       abi: batchSettlementABI,
       functionName: "channels",
       args: [voucher.channelId],
@@ -285,13 +286,13 @@ async function verifySharedDepositState(
       args: [getAddress(payer)],
     },
     {
-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+      address: getBatchSettlementAddresses(requirements.network).settlement,
       abi: batchSettlementABI,
       functionName: "pendingWithdrawals",
       args: [voucher.channelId],
     },
     {
-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+      address: getBatchSettlementAddresses(requirements.network).settlement,
       abi: batchSettlementABI,
       functionName: "refundNonce",
       args: [voucher.channelId],
@@ -450,7 +451,7 @@ async function reconcilePendingDeposit(
           balance: deposited.toString(),
         };
         try {
-          const state = await readChannelState(signer, voucher.channelId);
+          const state = await readChannelState(signer, voucher.channelId, requirements.network);
           channelState = toChannelStateExtra(voucher.channelId, { ...state, balance: deposited });
         } catch {
           // The event balance is enough. Missing fields stay off the wire.
@@ -607,7 +608,7 @@ export async function settleDeposit(
       receiptSigner = execution.extensionSigner;
     } else {
       tx = await signer.writeContract({
-        address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+        address: getBatchSettlementAddresses(requirements.network).settlement,
         abi: batchSettlementABI,
         functionName: "deposit",
         args: [
@@ -688,7 +689,7 @@ function depositedBalanceFromReceipt(
   if (receipt.logs === undefined) {
     return receiptLogsUnavailableResponse(tx, network, payer);
   }
-  const deposited = findChannelEvents(receipt.logs, "Deposited", channelId).filter(
+  const deposited = findChannelEvents(receipt.logs, "Deposited", channelId, network).filter(
     event => event.args.amount === amount,
   );
   const balance = deposited[deposited.length - 1]?.args.newBalance;
@@ -746,7 +747,7 @@ async function resolveDepositExecution(
     // instead (see simulateCounterfactualErc3009Deposit).
     return {
       kind: "direct",
-      collector: getEip3009DepositCollectorAddress(),
+      collector: getEip3009DepositCollectorAddress(requirements.network),
       collectorData: buildEip3009DepositCollectorData(payload),
     };
   }
@@ -788,6 +789,7 @@ async function resolveDepositExecution(
  * @param execution - Resolved deposit execution details.
  * @param execution.collector - Collector contract the deposit routes through.
  * @param execution.collectorData - ABI-encoded collector data carrying the inner signature.
+ * @param network - CAIP-2 network selecting the settlement deployment.
  * @returns True when the deposit sub-call would succeed against the just-deployed wallet.
  */
 async function simulateCounterfactualErc3009Deposit(
@@ -796,6 +798,7 @@ async function simulateCounterfactualErc3009Deposit(
   payload: BatchSettlementDepositPayload,
   depositAmount: bigint,
   execution: { collector: `0x${string}`; collectorData: `0x${string}` },
+  network: string,
 ): Promise<boolean> {
   const results = await multicall(signer.readContract.bind(signer), [
     {
@@ -803,7 +806,7 @@ async function simulateCounterfactualErc3009Deposit(
       callData: counterfactual.factoryCalldata,
     },
     {
-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
+      address: getBatchSettlementAddresses(network).settlement,
       abi: batchSettlementABI,
       functionName: "deposit",
       args: [

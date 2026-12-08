@@ -1,0 +1,1250 @@
+diff -ruN a/x402-ts/packages/http/express/package.json b/x402-ts/packages/http/express/package.json
+--- a/x402-ts/packages/http/express/package.json
++++ b/x402-ts/packages/http/express/package.json
+@@ -43,17 +43,11 @@
+   },
+   "dependencies": {
+     "@x402/core": "workspace:~",
+-    "@x402/extensions": "workspace:~"
++    "@x402/extensions": "2.33.0"
+   },
+   "peerDependencies": {
+-    "@x402/paywall": "workspace:^",
+     "express": "^4.22.3 || ^5.3.0"
+   },
+-  "peerDependenciesMeta": {
+-    "@x402/paywall": {
+-      "optional": true
+-    }
+-  },
+   "exports": {
+     ".": {
+       "import": {
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/attestation.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/attestation.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/attestation.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/attestation.ts
+@@ -13,6 +13,7 @@
+ import { decodeFunctionData, parseEventLogs, type Hex } from "viem";
+ import { batchSettlementABI } from "./abi";
+ import { BATCH_SETTLEMENT_ADDRESS } from "./constants";
++import { getBatchSettlementAddresses } from "./deployments";
+ import { parseChargeCountsMetadata, type ChargeCountsMetadata } from "./chargeCounts";
+ import { computeChannelId } from "./utils";
+ 
+@@ -120,10 +121,18 @@
+  * transaction cannot forge a `Claimed` for a channel.
+  *
+  * @param receiptLogs - Receipt `logs` for the transaction.
++ * @param networkOrChainId - Network selecting the settlement deployment; canonical when omitted.
+  * @returns The contract's `Claimed` events, in log order.
+  */
+-function readClaimedEvents(receiptLogs: readonly unknown[]): ClaimedEntry[] {
+-  const contract = BATCH_SETTLEMENT_ADDRESS.toLowerCase();
++function readClaimedEvents(
++  receiptLogs: readonly unknown[],
++  networkOrChainId?: string | number,
++): ClaimedEntry[] {
++  const contract = (
++    networkOrChainId === undefined
++      ? BATCH_SETTLEMENT_ADDRESS
++      : getBatchSettlementAddresses(networkOrChainId).settlement
++  ).toLowerCase();
+   const fromContract = receiptLogs.filter(log => {
+     const address = (log as { address?: unknown } | null)?.address;
+     return typeof address === "string" && address.toLowerCase() === contract;
+@@ -157,11 +166,15 @@
+  * actually applied: a row applied when `claimKey(row.channelId, row.totalClaimed)` is in the set.
+  *
+  * @param receiptLogs - Receipt `logs` for the transaction.
++ * @param networkOrChainId - Network selecting the settlement deployment; canonical when omitted.
+  * @returns Keys of `Claimed` events emitted by `x402BatchSettlement`.
+  */
+-export function claimedRowKeysFromLogs(receiptLogs: readonly unknown[] | undefined): Set<string> {
++export function claimedRowKeysFromLogs(
++  receiptLogs: readonly unknown[] | undefined,
++  networkOrChainId?: string | number,
++): Set<string> {
+   return new Set(
+-    readClaimedEvents(receiptLogs ?? []).map(event =>
++    readClaimedEvents(receiptLogs ?? [], networkOrChainId).map(event =>
+       claimKey(event.channelId, event.newTotalClaimed),
+     ),
+   );
+@@ -222,7 +235,7 @@
+   const parsedCounts = parseChargeCountsMetadata(metadata);
+   const chargeCounts = parsedCounts?.length === rows.length ? parsedCounts : undefined;
+   const claimedEvents = new Map(
+-    readClaimedEvents(receiptLogs).map(event => [
++    readClaimedEvents(receiptLogs, network).map(event => [
+       claimKey(event.channelId, event.newTotalClaimed),
+       event,
+     ]),
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/channel.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/channel.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/channel.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/channel.ts
+@@ -3,7 +3,8 @@
+ import { getAddress } from "viem";
+ import type { ClientEvmSigner } from "../../signer";
+ import { batchSettlementABI } from "../abi";
+-import { BATCH_SETTLEMENT_ADDRESS, MIN_WITHDRAW_DELAY } from "../constants";
++import { MIN_WITHDRAW_DELAY } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import type {
+   BatchSettlementChannelStateExtra,
+   BatchSettlementPaymentRequirementsExtra,
+@@ -255,6 +256,7 @@
+   const [chBalance, chTotalClaimed] = await readChannelBalanceAndTotalClaimed(
+     deps.signer,
+     channelId,
++    paymentRequirements.network,
+   );
+ 
+   const ctx: BatchSettlementClientContext = {
+@@ -272,17 +274,19 @@
+  *
+  * @param signer - Signer providing `readContract`.
+  * @param channelId - The `bytes32` channel id to query.
++ * @param networkOrChainId - CAIP-2 network or chain id selecting the settlement deployment.
+  * @returns Tuple of `[balance, totalClaimed]` as bigints.
+  */
+ export async function readChannelBalanceAndTotalClaimed(
+   signer: ClientEvmSigner,
+   channelId: `0x${string}`,
++  networkOrChainId: string | number,
+ ): Promise<[bigint, bigint]> {
+   if (!signer.readContract) {
+     throw new Error("readChannelBalanceAndTotalClaimed requires ClientEvmSigner.readContract");
+   }
+   return (await signer.readContract({
+-    address: BATCH_SETTLEMENT_ADDRESS,
++    address: getBatchSettlementAddresses(networkOrChainId).settlement,
+     abi: batchSettlementABI,
+     functionName: "channels",
+     args: [channelId],
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/eip3009.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/eip3009.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/eip3009.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/eip3009.ts
+@@ -2,7 +2,8 @@
+ import { getAddress } from "viem";
+ import { ClientEvmSigner } from "../../signer";
+ import { ChannelConfig, BatchSettlementDepositPayload } from "../types";
+-import { ERC3009_DEPOSIT_COLLECTOR_ADDRESS, receiveAuthorizationTypes } from "../constants";
++import { receiveAuthorizationTypes } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import { createNonce, getEvmChainId } from "../../utils";
+ import { signVoucher } from "./voucher";
+ import { computeChannelId } from "../utils";
+@@ -60,7 +61,7 @@
+     primaryType: "ReceiveWithAuthorization",
+     message: {
+       from: getAddress(signer.address),
+-      to: getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS),
++      to: getBatchSettlementAddresses(chainId).erc3009DepositCollector,
+       value: BigInt(depositAmount),
+       validAfter: BigInt(0),
+       validBefore: BigInt(now + paymentRequirements.maxTimeoutSeconds),
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/index.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/index.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/index.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/index.ts
+@@ -53,3 +53,9 @@
+   recoverFromOnChainState,
+   recoverFromSignature,
+ } from "./recovery";
++export {
++  registerBatchSettlementDeployment,
++  unregisterBatchSettlementDeployment,
++  getBatchSettlementAddresses,
++} from "../deployments";
++export type { BatchSettlementDeployment } from "../deployments";
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/recovery.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/recovery.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/recovery.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/client/recovery.ts
+@@ -96,6 +96,7 @@
+   const [chBalance, chTotalClaimed] = await readChannelBalanceAndTotalClaimed(
+     deps.signer,
+     channelId,
++    accept.network,
+   );
+ 
+   if (charged < chTotalClaimed) {
+@@ -161,6 +162,7 @@
+   const [chBalance, chTotalClaimed] = await readChannelBalanceAndTotalClaimed(
+     deps.signer,
+     channelId,
++    accept.network,
+   );
+ 
+   const ctx: BatchSettlementClientContext = {
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/deployments.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/deployments.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/deployments.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/deployments.ts
+@@ -0,0 +1,73 @@
++import { getAddress } from "viem";
++import { BATCH_SETTLEMENT_ADDRESS, ERC3009_DEPOSIT_COLLECTOR_ADDRESS } from "./constants";
++import { getEvmChainId } from "../utils";
++
++/**
++ * Contract addresses of one batch-settlement deployment.
++ *
++ * The collector is bound to its settlement contract at construction time, so both
++ * addresses must come from the same deployment.
++ */
++export type BatchSettlementDeployment = {
++  settlement: `0x${string}`;
++  erc3009DepositCollector: `0x${string}`;
++};
++
++const CANONICAL_DEPLOYMENT: BatchSettlementDeployment = {
++  settlement: getAddress(BATCH_SETTLEMENT_ADDRESS),
++  erc3009DepositCollector: getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS),
++};
++
++// Kept on globalThis so every bundle entry (each subpath export is a separate CJS
++// bundle) and both ESM and CJS copies of this package share one registry.
++const REGISTRY_KEY = Symbol.for("@x402/evm/batch-settlement/deployments");
++const registry: Map<number, BatchSettlementDeployment> = ((globalThis as Record<symbol, unknown>)[
++  REGISTRY_KEY
++] ??= new Map()) as Map<number, BatchSettlementDeployment>;
++
++const toChainId = (networkOrChainId: string | number): number =>
++  typeof networkOrChainId === "number" ? networkOrChainId : getEvmChainId(networkOrChainId);
++
++/**
++ * Registers a non-canonical batch-settlement deployment for one chain, e.g. a chain
++ * where the canonical CREATE2 addresses cannot be deployed. Every EIP-712 domain,
++ * channel id, ERC-3009 deposit target, contract read and transaction for that chain
++ * then uses these addresses. Chains without a registration keep the canonical ones.
++ *
++ * Register once at startup, in every process (client, server, facilitator), before
++ * any payment is built or verified.
++ *
++ * @param networkOrChainId - CAIP-2 network identifier or numeric EVM chain id.
++ * @param deployment - Settlement and ERC-3009 deposit collector addresses.
++ */
++export function registerBatchSettlementDeployment(
++  networkOrChainId: string | number,
++  deployment: BatchSettlementDeployment,
++): void {
++  registry.set(toChainId(networkOrChainId), {
++    settlement: getAddress(deployment.settlement),
++    erc3009DepositCollector: getAddress(deployment.erc3009DepositCollector),
++  });
++}
++
++/**
++ * Removes a registration made with {@link registerBatchSettlementDeployment}.
++ *
++ * @param networkOrChainId - CAIP-2 network identifier or numeric EVM chain id.
++ */
++export function unregisterBatchSettlementDeployment(networkOrChainId: string | number): void {
++  registry.delete(toChainId(networkOrChainId));
++}
++
++/**
++ * Returns the batch-settlement addresses for a chain: the registered deployment if
++ * any, else the canonical CREATE2 addresses.
++ *
++ * @param networkOrChainId - CAIP-2 network identifier or numeric EVM chain id.
++ * @returns Checksummed settlement and ERC-3009 deposit collector addresses.
++ */
++export function getBatchSettlementAddresses(
++  networkOrChainId: string | number,
++): BatchSettlementDeployment {
++  return registry.get(toChainId(networkOrChainId)) ?? CANONICAL_DEPLOYMENT;
++}
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/claim.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/claim.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/claim.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/claim.ts
+@@ -7,7 +7,7 @@
+   BatchSettlementClaimPayload,
+ } from "../types";
+ import { batchSettlementABI } from "../abi";
+-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import { signClaimBatch } from "../authorizerSigner";
+ import * as Errors from "../errors";
+ import { truncateErrorMessage } from "../../utils";
+@@ -34,7 +34,7 @@
+   }
+   try {
+     const channelId = computeChannelId(payload.claims[0].voucher.channel, network);
+-    return toChannelStateExtra(channelId, await readChannelState(signer, channelId));
++    return toChannelStateExtra(channelId, await readChannelState(signer, channelId, network));
+   } catch {
+     return undefined;
+   }
+@@ -113,7 +113,7 @@
+ 
+   try {
+     await signer.readContract({
+-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++      address: getBatchSettlementAddresses(network).settlement,
+       abi: batchSettlementABI,
+       functionName: "claimWithSignature",
+       args: [claimArgs, sig],
+@@ -132,7 +132,7 @@
+ 
+   try {
+     const tx = await signer.writeContract({
+-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++      address: getBatchSettlementAddresses(network).settlement,
+       abi: batchSettlementABI,
+       functionName: "claimWithSignature",
+       args: [claimArgs, sig],
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit-eip3009.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit-eip3009.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit-eip3009.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit-eip3009.ts
+@@ -2,7 +2,8 @@
+ import { getAddress, isAddressEqual, parseErc6492Signature } from "viem";
+ import { FacilitatorEvmSigner } from "../../signer";
+ import { BatchSettlementDepositPayload } from "../types";
+-import { ERC3009_DEPOSIT_COLLECTOR_ADDRESS, receiveAuthorizationTypes } from "../constants";
++import { receiveAuthorizationTypes } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import { buildErc3009CollectorData, buildErc3009DepositNonce } from "../encoding";
+ import * as Errors from "../errors";
+ import { erc3009AuthorizationTimeInvalidReason } from "./utils";
+@@ -33,10 +34,13 @@
+ /**
+  * Returns the collector contract used for EIP-3009 deposits.
+  *
++ * @param networkOrChainId - CAIP-2 network or chain id selecting the deployment.
+  * @returns ERC-3009 deposit collector address.
+  */
+-export function getEip3009DepositCollectorAddress(): `0x${string}` {
+-  return getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS);
++export function getEip3009DepositCollectorAddress(
++  networkOrChainId: string | number,
++): `0x${string}` {
++  return getBatchSettlementAddresses(networkOrChainId).erc3009DepositCollector;
+ }
+ 
+ /**
+@@ -207,7 +211,7 @@
+     primaryType: "ReceiveWithAuthorization",
+     message: {
+       from: getAddress(params.payer),
+-      to: getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS),
++      to: getBatchSettlementAddresses(params.chainId).erc3009DepositCollector,
+       value: BigInt(params.amount),
+       validAfter: params.validAfter,
+       validBefore: params.validBefore,
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/deposit.ts
+@@ -16,7 +16,7 @@
+   ChannelState,
+ } from "../types";
+ import { batchSettlementABI, erc20BalanceOfABI } from "../abi";
+-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import { finalHashFromTwoRequestSend, getEvmChainId, truncateErrorMessage } from "../../utils";
+ import { multicall } from "../../multicall";
+ import * as Errors from "../errors";
+@@ -183,6 +183,7 @@
+       payload,
+       depositAmount,
+       execution,
++      requirements.network,
+     );
+     if (!simulationSucceeded) {
+       return { isValid: false, invalidReason: Errors.ErrDepositSimulationFailed, payer };
+@@ -190,7 +191,7 @@
+   } else if (!execution.skipDirectSimulation) {
+     try {
+       await signer.readContract({
+-        address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++        address: getBatchSettlementAddresses(requirements.network).settlement,
+         abi: batchSettlementABI,
+         functionName: "deposit",
+         args: [
+@@ -273,7 +274,7 @@
+ 
+   const mcResults = await multicall(signer.readContract.bind(signer), [
+     {
+-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++      address: getBatchSettlementAddresses(requirements.network).settlement,
+       abi: batchSettlementABI,
+       functionName: "channels",
+       args: [voucher.channelId],
+@@ -285,13 +286,13 @@
+       args: [getAddress(payer)],
+     },
+     {
+-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++      address: getBatchSettlementAddresses(requirements.network).settlement,
+       abi: batchSettlementABI,
+       functionName: "pendingWithdrawals",
+       args: [voucher.channelId],
+     },
+     {
+-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++      address: getBatchSettlementAddresses(requirements.network).settlement,
+       abi: batchSettlementABI,
+       functionName: "refundNonce",
+       args: [voucher.channelId],
+@@ -450,7 +451,7 @@
+           balance: deposited.toString(),
+         };
+         try {
+-          const state = await readChannelState(signer, voucher.channelId);
++          const state = await readChannelState(signer, voucher.channelId, requirements.network);
+           channelState = toChannelStateExtra(voucher.channelId, { ...state, balance: deposited });
+         } catch {
+           // The event balance is enough. Missing fields stay off the wire.
+@@ -607,7 +608,7 @@
+       receiptSigner = execution.extensionSigner;
+     } else {
+       tx = await signer.writeContract({
+-        address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++        address: getBatchSettlementAddresses(requirements.network).settlement,
+         abi: batchSettlementABI,
+         functionName: "deposit",
+         args: [
+@@ -688,7 +689,7 @@
+   if (receipt.logs === undefined) {
+     return receiptLogsUnavailableResponse(tx, network, payer);
+   }
+-  const deposited = findChannelEvents(receipt.logs, "Deposited", channelId).filter(
++  const deposited = findChannelEvents(receipt.logs, "Deposited", channelId, network).filter(
+     event => event.args.amount === amount,
+   );
+   const balance = deposited[deposited.length - 1]?.args.newBalance;
+@@ -746,7 +747,7 @@
+     // instead (see simulateCounterfactualErc3009Deposit).
+     return {
+       kind: "direct",
+-      collector: getEip3009DepositCollectorAddress(),
++      collector: getEip3009DepositCollectorAddress(requirements.network),
+       collectorData: buildEip3009DepositCollectorData(payload),
+     };
+   }
+@@ -788,6 +789,7 @@
+  * @param execution - Resolved deposit execution details.
+  * @param execution.collector - Collector contract the deposit routes through.
+  * @param execution.collectorData - ABI-encoded collector data carrying the inner signature.
++ * @param network - CAIP-2 network selecting the settlement deployment.
+  * @returns True when the deposit sub-call would succeed against the just-deployed wallet.
+  */
+ async function simulateCounterfactualErc3009Deposit(
+@@ -796,6 +798,7 @@
+   payload: BatchSettlementDepositPayload,
+   depositAmount: bigint,
+   execution: { collector: `0x${string}`; collectorData: `0x${string}` },
++  network: string,
+ ): Promise<boolean> {
+   const results = await multicall(signer.readContract.bind(signer), [
+     {
+@@ -803,7 +806,7 @@
+       callData: counterfactual.factoryCalldata,
+     },
+     {
+-      address: getAddress(BATCH_SETTLEMENT_ADDRESS),
++      address: getBatchSettlementAddresses(network).settlement,
+       abi: batchSettlementABI,
+       functionName: "deposit",
+       args: [
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/index.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/index.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/index.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/index.ts
+@@ -1,3 +1,9 @@
+ export { BatchSettlementEvmScheme } from "./scheme";
+ export type { BatchSettlementEvmSchemeConfig } from "./scheme";
+ export type { BatchSettlementFacilitatorEvmSigner } from "../types";
++export {
++  registerBatchSettlementDeployment,
++  unregisterBatchSettlementDeployment,
++  getBatchSettlementAddresses,
++} from "../deployments";
++export type { BatchSettlementDeployment } from "../deployments";
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/refund.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/refund.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/refund.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/refund.ts
+@@ -11,7 +11,7 @@
+   ChannelState,
+ } from "../types";
+ import { batchSettlementABI } from "../abi";
+-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import { computeChannelId } from "../utils";
+ import { signClaimBatch, signRefund } from "../authorizerSigner";
+ import * as Errors from "../errors";
+@@ -79,15 +79,20 @@
+  *
+  * @param logs - Receipt logs.
+  * @param channelId - The refunded channel.
++ * @param network - CAIP-2 network selecting the settlement deployment.
+  * @returns Balance after that deposit, or `undefined` when the receipt has none or the result is negative.
+  */
+-function eventRefundBalance(logs: readonly Log[], channelId: `0x${string}`): bigint | undefined {
++function eventRefundBalance(
++  logs: readonly Log[],
++  channelId: `0x${string}`,
++  network: string,
++): bigint | undefined {
+   let balance: bigint | undefined;
+   let depositAt = -1;
+   for (let index = 0; index < logs.length; index++) {
+     const log = logs[index];
+     if (log === undefined) continue;
+-    const deposited = findChannelEvents([log], "Deposited", channelId)[0];
++    const deposited = findChannelEvents([log], "Deposited", channelId, network)[0];
+     if (!deposited) continue;
+     balance = deposited.args.newBalance;
+     depositAt = index;
+@@ -96,7 +101,7 @@
+   for (let index = depositAt + 1; index < logs.length; index++) {
+     const log = logs[index];
+     if (log === undefined) continue;
+-    const refunded = findChannelEvents([log], "Refunded", channelId)[0];
++    const refunded = findChannelEvents([log], "Refunded", channelId, network)[0];
+     if (!refunded || refunded.args.amount <= 0n) continue;
+     const next = balance - refunded.args.amount;
+     if (next < 0n) return undefined;
+@@ -145,6 +150,7 @@
+  * @param claimedTotal - Last `Claimed.newTotalClaimed` in the receipt, if any.
+  * @param refundNonce - Nonce the refund consumed.
+  * @param withdrawDelay - Channel withdraw delay in seconds.
++ * @param network - CAIP-2 network selecting the settlement deployment.
+  * @returns Post-refund channel state. `balance` is absent when it cannot be derived safely.
+  */
+ function deriveRefundState(
+@@ -155,11 +161,12 @@
+   claimedTotal: bigint | undefined,
+   refundNonce: bigint,
+   withdrawDelay: number,
++  network: string,
+ ): RefundChannelState {
+-  const eventBalance = eventRefundBalance(logs, channelId);
++  const eventBalance = eventRefundBalance(logs, channelId, network);
+   if (
+     eventBalance === undefined &&
+-    findChannelEvents(logs, "ChannelClosed", channelId).length > 0
++    findChannelEvents(logs, "ChannelClosed", channelId, network).length > 0
+   ) {
+     return { balance: 0n, totalClaimed: 0n, withdrawRequestedAt: 0, refundNonce: refundNonce + 1n };
+   }
+@@ -225,12 +232,12 @@
+         return receiptLogsUnavailableResponse(tx, network, payer);
+       }
+       const refundedAmount =
+-        findChannelEvents(receipt.logs, "Refunded", channelId)[0]?.args.amount ?? 0n;
++        findChannelEvents(receipt.logs, "Refunded", channelId, network)[0]?.args.amount ?? 0n;
+       if (refundedAmount <= 0n) {
+         return missingRefundedEventResponse(tx, network, payer);
+       }
+       // A throw here, including a failed read, is reported as settlement_pending.
+-      const state = await readChannelState(signer, channelId);
++      const state = await readChannelState(signer, channelId, network);
+       if (state.refundNonce <= BigInt(payload.refundNonce)) {
+         throw new Error("refund confirmed but the channel state is not visible yet");
+       }
+@@ -332,7 +339,7 @@
+ 
+     let preState: OnchainChannelState;
+     try {
+-      preState = await readChannelState(signer, channelId);
++      preState = await readChannelState(signer, channelId, network);
+     } catch (e) {
+       return {
+         success: false,
+@@ -344,7 +351,7 @@
+         network,
+       };
+     }
+-    const contractAddr = getAddress(BATCH_SETTLEMENT_ADDRESS);
++    const contractAddr = getBatchSettlementAddresses(network).settlement;
+     const refundableAmount = getRefundableAmount(payload, preState, channelId, network);
+ 
+     if (refundableAmount === 0n) {
+@@ -481,12 +488,12 @@
+               return receiptLogsUnavailableResponse(tx, network, payload.channelConfig.payer);
+             }
+             const refundedAmount =
+-              findChannelEvents(receipt.logs, "Refunded", channelId)[0]?.args.amount ?? 0n;
++              findChannelEvents(receipt.logs, "Refunded", channelId, network)[0]?.args.amount ?? 0n;
+             if (refundedAmount <= 0n) {
+               return missingRefundedEventResponse(tx, network, payload.channelConfig.payer);
+             }
+ 
+-            const claimed = findChannelEvents(receipt.logs, "Claimed", channelId);
++            const claimed = findChannelEvents(receipt.logs, "Claimed", channelId, network);
+             const postState = deriveRefundState(
+               preState,
+               receipt.logs,
+@@ -495,6 +502,7 @@
+               claimed[claimed.length - 1]?.args.newTotalClaimed,
+               BigInt(payload.refundNonce),
+               payload.channelConfig.withdrawDelay,
++              network,
+             );
+ 
+             return {
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/scheme.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/scheme.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/scheme.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/scheme.ts
+@@ -20,7 +20,7 @@
+ import { verifyDeposit, settleDeposit } from "./deposit";
+ import { verifyVoucher } from "./voucher";
+ import { executeClaimWithSignature } from "./claim";
+-import { executeSettle } from "./settle";
++import { executeSettle, SETTLE_GAS_LIMIT } from "./settle";
+ import { executeRefundWithSignature } from "./refund";
+ import { resolveDataSuffix } from "../../shared/extensions";
+ import * as Errors from "../errors";
+@@ -52,6 +52,13 @@
+    * @default false
+    */
+   delegatedRefund?: boolean;
++  /**
++   * Gas limit for `settle(receiver, token)` transactions. Override for deployments whose
++   * `settle` costs more than the canonical build (e.g. a storage-based reentrancy guard).
++   *
++   * @default SETTLE_GAS_LIMIT (120_000)
++   */
++  settleGasLimit?: bigint;
+ }
+ 
+ /**
+@@ -91,6 +98,7 @@
+     this.config = {
+       eip6492AllowedFactories: config?.eip6492AllowedFactories ?? [],
+       delegatedRefund: config?.delegatedRefund ?? false,
++      settleGasLimit: config?.settleGasLimit ?? SETTLE_GAS_LIMIT,
+     };
+     this.pendingStore = config?.pendingSettlementStore ?? new InMemoryPendingSettlementStore();
+   }
+@@ -237,7 +245,13 @@
+     }
+ 
+     if (isBatchSettlementSettlePayload(rawPayload)) {
+-      return executeSettle(this.signer, rawPayload, requirements, dataSuffix);
++      return executeSettle(
++        this.signer,
++        rawPayload,
++        requirements,
++        dataSuffix,
++        this.config.settleGasLimit,
++      );
+     }
+ 
+     return {
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/settle.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/settle.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/settle.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/settle.ts
+@@ -3,7 +3,7 @@
+ import { FacilitatorEvmSigner } from "../../signer";
+ import { BatchSettlementSettlePayload } from "../types";
+ import { batchSettlementABI } from "../abi";
+-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import * as Errors from "../errors";
+ import { truncateErrorMessage } from "../../utils";
+ import { waitAndReturnSettleResponse } from "../../shared/settleReceipt";
+@@ -24,7 +24,7 @@
+  * value leaves roughly a 2x margin over the observed transfer-path cost.
+  * `deposit-permit2.ts` uses the same explicit-gas pattern.
+  */
+-const SETTLE_GAS_LIMIT = 120_000n;
++export const SETTLE_GAS_LIMIT = 120_000n;
+ 
+ /**
+  * Transfers claimed funds from the contract.
+@@ -36,6 +36,7 @@
+  * @param payload - Settle payload containing the receiver address and token address.
+  * @param requirements - Payment requirements for network identification.
+  * @param dataSuffix - Optional hex suffix appended to the settlement transaction.
++ * @param gasLimit - Gas limit for the `settle` transaction.
+  * @returns A {@link SettleResponse} with the transaction hash on success.
+  */
+ export async function executeSettle(
+@@ -43,9 +44,10 @@
+   payload: BatchSettlementSettlePayload,
+   requirements: PaymentRequirements,
+   dataSuffix?: `0x${string}`,
++  gasLimit: bigint = SETTLE_GAS_LIMIT,
+ ): Promise<SettleResponse> {
+   const network = requirements.network;
+-  const contractAddr = getAddress(BATCH_SETTLEMENT_ADDRESS);
++  const contractAddr = getBatchSettlementAddresses(network).settlement;
+   const receiver = getAddress(payload.receiver);
+   const token = getAddress(payload.token);
+ 
+@@ -101,7 +103,7 @@
+       abi: batchSettlementABI,
+       functionName: "settle",
+       args: [receiver, token],
+-      gas: SETTLE_GAS_LIMIT,
++      gas: gasLimit,
+       dataSuffix,
+     });
+ 
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/utils.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/utils.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/utils.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/utils.ts
+@@ -3,7 +3,8 @@
+ import { verifyECDSA, verifyHashSignatureWithCode } from "../../shared/verifySignature";
+ import { FacilitatorEvmSigner } from "../../signer";
+ import { multicall } from "../../multicall";
+-import { BATCH_SETTLEMENT_ADDRESS, voucherTypes } from "../constants";
++import { voucherTypes } from "../constants";
++import { getBatchSettlementAddresses } from "../deployments";
+ import { batchSettlementABI } from "../abi";
+ import type { ChannelConfig, ChannelState } from "../types";
+ import { getBatchSettlementEip712Domain, isContractRecoverableSignature } from "../utils";
+@@ -165,13 +166,15 @@
+  *
+  * @param signer - Facilitator signer for onchain reads.
+  * @param channelId - The `bytes32` channel id.
++ * @param networkOrChainId - CAIP-2 network or chain id selecting the settlement deployment.
+  * @returns Fresh {@link OnchainChannelState}.
+  */
+ export async function readChannelState(
+   signer: FacilitatorEvmSigner,
+   channelId: `0x${string}`,
++  networkOrChainId: string | number,
+ ): Promise<OnchainChannelState> {
+-  const target = getAddress(BATCH_SETTLEMENT_ADDRESS);
++  const target = getBatchSettlementAddresses(networkOrChainId).settlement;
+   const readAt = Date.now();
+   const mcResults = await multicall(signer.readContract.bind(signer), [
+     { address: target, abi: batchSettlementABI, functionName: "channels", args: [channelId] },
+@@ -226,12 +229,18 @@
+  * @param logs - Receipt logs.
+  * @param eventName - Channel-scoped event to decode.
+  * @param channelId - The `bytes32` channel id.
++ * @param networkOrChainId - CAIP-2 network or chain id selecting the settlement deployment.
+  * @returns Decoded events for the channel, in log order.
+  */
+ export function findChannelEvents<
+   TEventName extends "Deposited" | "Claimed" | "Refunded" | "ChannelClosed",
+->(logs: readonly Log[], eventName: TEventName, channelId: `0x${string}`) {
+-  const contract = getAddress(BATCH_SETTLEMENT_ADDRESS);
++>(
++  logs: readonly Log[],
++  eventName: TEventName,
++  channelId: `0x${string}`,
++  networkOrChainId: string | number,
++) {
++  const contract = getBatchSettlementAddresses(networkOrChainId).settlement;
+   return parseEventLogs({
+     abi: batchSettlementABI,
+     eventName,
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/voucher.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/voucher.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/voucher.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/facilitator/voucher.ts
+@@ -23,21 +23,23 @@
+  * @param signer - Facilitator signer for onchain reads.
+  * @param channelId - The `bytes32` channel id.
+  * @param minBalance - Balance the channel must cover.
++ * @param network - CAIP-2 network selecting the settlement deployment.
+  * @returns The first covering read, or the last read.
+  */
+ async function readChannelStateCovering(
+   signer: FacilitatorEvmSigner,
+   channelId: `0x${string}`,
+   minBalance: bigint,
++  network: string,
+ ): Promise<ChannelState> {
+   const floor = minBalance > 0n ? minBalance : 1n;
+-  let state = await readChannelState(signer, channelId);
++  let state = await readChannelState(signer, channelId, network);
+   for (const delayMs of CHANNEL_STATE_REREAD_DELAYS_MS) {
+     if (state.balance >= floor) {
+       break;
+     }
+     await new Promise(resolve => setTimeout(resolve, delayMs));
+-    state = await readChannelState(signer, channelId);
++    state = await readChannelState(signer, channelId, network);
+   }
+   return state;
+ }
+@@ -98,7 +100,12 @@
+   }
+ 
+   const maxClaimableAmount = BigInt(voucher.maxClaimableAmount);
+-  const state = await readChannelStateCovering(signer, channelId, maxClaimableAmount);
++  const state = await readChannelStateCovering(
++    signer,
++    channelId,
++    maxClaimableAmount,
++    requirements.network,
++  );
+ 
+   if (state.balance === 0n) {
+     return { isValid: false, invalidReason: Errors.ErrChannelNotFound, payer: channelConfig.payer };
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/index.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/index.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/index.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/index.ts
+@@ -9,3 +9,9 @@
+ export type { ChargeCountsMetadata } from "./chargeCounts";
+ export { decodeClaimAttestation } from "./attestation";
+ export type { ClaimAttestation, ClaimAttestationRow } from "./attestation";
++export {
++  registerBatchSettlementDeployment,
++  unregisterBatchSettlementDeployment,
++  getBatchSettlementAddresses,
++} from "./deployments";
++export type { BatchSettlementDeployment } from "./deployments";
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/server/index.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/server/index.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/server/index.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/server/index.ts
+@@ -48,3 +48,9 @@
+   SettleResult,
+   RefundResult,
+ } from "./channelManager";
++export {
++  registerBatchSettlementDeployment,
++  unregisterBatchSettlementDeployment,
++  getBatchSettlementAddresses,
++} from "../deployments";
++export type { BatchSettlementDeployment } from "../deployments";
+diff -ruN a/x402-ts/packages/mechanisms/evm/src/batch-settlement/utils.ts b/x402-ts/packages/mechanisms/evm/src/batch-settlement/utils.ts
+--- a/x402-ts/packages/mechanisms/evm/src/batch-settlement/utils.ts
++++ b/x402-ts/packages/mechanisms/evm/src/batch-settlement/utils.ts
+@@ -1,7 +1,6 @@
+ import { concat, getAddress, hashTypedData, isHex, padHex, slice, toHex } from "viem";
+ import type { PaymentRequirements, VerifyResponse } from "@x402/core/types";
+ import {
+-  BATCH_SETTLEMENT_ADDRESS,
+   BATCH_SETTLEMENT_DOMAIN,
+   MAX_WITHDRAW_DELAY,
+   MIN_WITHDRAW_DELAY,
+@@ -15,6 +14,7 @@
+   ChannelConfig,
+ } from "./types";
+ import { getEvmChainId } from "../utils";
++import { getBatchSettlementAddresses } from "./deployments";
+ import { isCanonicalEcdsaSignature, verifyECDSA } from "../shared/verifySignature";
+ 
+ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+@@ -154,7 +154,7 @@
+   return {
+     ...BATCH_SETTLEMENT_DOMAIN,
+     chainId,
+-    verifyingContract: getAddress(BATCH_SETTLEMENT_ADDRESS),
++    verifyingContract: getBatchSettlementAddresses(chainId).settlement,
+   } as const;
+ }
+ 
+diff -ruN a/x402-ts/packages/mechanisms/evm/test/unit/batch-settlement/deployments.test.ts b/x402-ts/packages/mechanisms/evm/test/unit/batch-settlement/deployments.test.ts
+--- a/x402-ts/packages/mechanisms/evm/test/unit/batch-settlement/deployments.test.ts
++++ b/x402-ts/packages/mechanisms/evm/test/unit/batch-settlement/deployments.test.ts
+@@ -0,0 +1,417 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { MockedFunction } from "vitest";
++import { privateKeyToAccount } from "viem/accounts";
++import { encodeAbiParameters, encodeEventTopics, getAddress, hashTypedData } from "viem";
++import type { Log } from "viem";
++
++vi.mock("../../../src/multicall", async importOriginal => {
++  const actual = await importOriginal<typeof import("../../../src/multicall")>();
++  return { ...actual, multicall: vi.fn() };
++});
++
++import { multicall } from "../../../src/multicall";
++import {
++  getBatchSettlementAddresses,
++  registerBatchSettlementDeployment,
++  unregisterBatchSettlementDeployment,
++} from "../../../src/batch-settlement/deployments";
++import * as clientBarrel from "../../../src/batch-settlement/client";
++import * as serverBarrel from "../../../src/batch-settlement/server";
++import * as facilitatorBarrel from "../../../src/batch-settlement/facilitator";
++import * as rootBarrel from "../../../src/batch-settlement";
++import {
++  BATCH_SETTLEMENT_ADDRESS,
++  ERC3009_DEPOSIT_COLLECTOR_ADDRESS,
++  channelConfigTypes,
++} from "../../../src/batch-settlement/constants";
++import { batchSettlementABI } from "../../../src/batch-settlement/abi";
++import {
++  computeChannelId,
++  getBatchSettlementEip712Domain,
++  verifyEoaVoucherSignature,
++} from "../../../src/batch-settlement/utils";
++import { createBatchSettlementEIP3009DepositPayload } from "../../../src/batch-settlement/client/eip3009";
++import { readChannelBalanceAndTotalClaimed } from "../../../src/batch-settlement/client/channel";
++import { signVoucher } from "../../../src/batch-settlement/client/voucher";
++import { BatchSettlementEvmScheme } from "../../../src/batch-settlement/facilitator/scheme";
++import { readChannelState, findChannelEvents } from "../../../src/batch-settlement/facilitator/utils";
++import { getEip3009DepositCollectorAddress } from "../../../src/batch-settlement/facilitator/deposit-eip3009";
++import { claimedRowKeysFromLogs } from "../../../src/batch-settlement/attestation";
++import type {
++  AuthorizerSigner,
++  BatchSettlementDepositPayload,
++  ChannelConfig,
++} from "../../../src/batch-settlement/types";
++import type { ClientEvmSigner, FacilitatorEvmSigner } from "../../../src/signer";
++import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
++
++const mockedMulticall = multicall as unknown as MockedFunction<typeof multicall>;
++
++const AEVUM = "eip155:440050";
++const AEVUM_CHAIN_ID = 440050;
++const OTHER = "eip155:84532";
++const SETTLEMENT = getAddress("0x1000000000000000000000000000000000000a01");
++const COLLECTOR = getAddress("0x1000000000000000000000000000000000000c02");
++const CANONICAL_SETTLEMENT = getAddress(BATCH_SETTLEMENT_ADDRESS);
++const CANONICAL_COLLECTOR = getAddress(ERC3009_DEPOSIT_COLLECTOR_ADDRESS);
++
++const payerAccount = privateKeyToAccount(
++  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
++);
++const authorizerAccount = privateKeyToAccount(
++  "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
++);
++const RECEIVER = getAddress("0x9876543210987654321098765432109876543210");
++const ASSET = getAddress("0x4565000000000000000000000000000000003483");
++const FACILITATOR = getAddress("0xFAC11174700123456789012345678901234aBCDe");
++const TX = ("0x" + "ab".repeat(32)) as `0x${string}`;
++
++const authorizer: AuthorizerSigner = {
++  address: authorizerAccount.address,
++  signTypedData: msg =>
++    authorizerAccount.signTypedData(msg as Parameters<typeof authorizerAccount.signTypedData>[0]),
++};
++
++function config(): ChannelConfig {
++  return {
++    payer: payerAccount.address,
++    payerAuthorizer: payerAccount.address,
++    receiver: RECEIVER,
++    receiverAuthorizer: authorizerAccount.address,
++    token: ASSET,
++    withdrawDelay: 900,
++    salt: "0x0000000000000000000000000000000000000000000000000000000000000000",
++  };
++}
++
++function requirements(network: string): PaymentRequirements {
++  return {
++    scheme: "batch-settlement",
++    network,
++    amount: "1000",
++    asset: ASSET,
++    payTo: RECEIVER,
++    maxTimeoutSeconds: 3600,
++    extra: {
++      name: "tUSD8",
++      version: "2",
++      receiverAuthorizer: authorizerAccount.address,
++      assetTransferMethod: "eip3009",
++      withdrawDelay: 900,
++    },
++  } as PaymentRequirements;
++}
++
++function clientSigner(): ClientEvmSigner & { signTypedData: ReturnType<typeof vi.fn> } {
++  return {
++    address: payerAccount.address,
++    signTypedData: vi.fn(msg =>
++      payerAccount.signTypedData(msg as Parameters<typeof payerAccount.signTypedData>[0]),
++    ),
++    readContract: vi.fn().mockResolvedValue([10_000n, 0n]),
++  } as unknown as ClientEvmSigner & { signTypedData: ReturnType<typeof vi.fn> };
++}
++
++function facilitatorSigner(logs: Log[] = []): FacilitatorEvmSigner {
++  return {
++    getAddresses: () => [FACILITATOR],
++    readContract: vi.fn().mockImplementation(args => {
++      if (args.functionName === "receivers") return Promise.resolve([2500n, 0n]);
++      return Promise.resolve(undefined);
++    }),
++    verifyTypedData: vi.fn().mockResolvedValue(true),
++    writeContract: vi.fn().mockResolvedValue(TX),
++    sendTransaction: vi.fn(),
++    waitForTransactionReceipt: vi.fn().mockResolvedValue({ status: "success", logs }),
++    getCode: vi.fn().mockResolvedValue("0x"),
++  };
++}
++
++function depositedLog(address: `0x${string}`, channelId: `0x${string}`, amount: bigint): Log {
++  return {
++    address,
++    topics: encodeEventTopics({
++      abi: batchSettlementABI,
++      eventName: "Deposited",
++      args: { channelId, sender: FACILITATOR },
++    }),
++    data: encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }], [amount, amount]),
++    blockHash: null,
++    blockNumber: null,
++    logIndex: null,
++    transactionHash: null,
++    transactionIndex: null,
++    removed: false,
++  } as Log;
++}
++
++function claimedLog(address: `0x${string}`, channelId: `0x${string}`, total: bigint): Log {
++  return {
++    address,
++    topics: encodeEventTopics({
++      abi: batchSettlementABI,
++      eventName: "Claimed",
++      args: { channelId, sender: FACILITATOR },
++    }),
++    data: encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }], [total, total]),
++    blockHash: null,
++    blockNumber: null,
++    logIndex: null,
++    transactionHash: null,
++    transactionIndex: null,
++    removed: false,
++  } as Log;
++}
++
++function channelIdWithSettlement(cfg: ChannelConfig, chainId: number, settlement: `0x${string}`) {
++  return hashTypedData({
++    domain: { name: "x402 Batch Settlement", version: "1", chainId, verifyingContract: settlement },
++    types: channelConfigTypes,
++    primaryType: "ChannelConfig",
++    message: cfg,
++  });
++}
++
++beforeEach(() => {
++  mockedMulticall.mockReset();
++});
++
++afterEach(() => {
++  unregisterBatchSettlementDeployment(AEVUM);
++});
++
++describe("batch-settlement deployment registry — unregistered chain (unchanged behaviour)", () => {
++  it("returns the canonical addresses", () => {
++    expect(getBatchSettlementAddresses(OTHER)).toEqual({
++      settlement: CANONICAL_SETTLEMENT,
++      erc3009DepositCollector: CANONICAL_COLLECTOR,
++    });
++    expect(getBatchSettlementAddresses(AEVUM_CHAIN_ID).settlement).toBe(CANONICAL_SETTLEMENT);
++  });
++
++  it("uses the canonical settlement address in the EIP-712 domain and channel id", () => {
++    expect(getBatchSettlementEip712Domain(84532).verifyingContract).toBe(CANONICAL_SETTLEMENT);
++    expect(computeChannelId(config(), OTHER)).toBe(
++      channelIdWithSettlement(config(), 84532, CANONICAL_SETTLEMENT),
++    );
++  });
++
++  it("signs the ERC-3009 authorization to the canonical collector", async () => {
++    const signer = clientSigner();
++    await createBatchSettlementEIP3009DepositPayload(
++      signer,
++      2,
++      requirements(OTHER),
++      config(),
++      "10000",
++      "1000",
++    );
++    const auth = signer.signTypedData.mock.calls.find(
++      ([m]) => m.primaryType === "ReceiveWithAuthorization",
++    )![0];
++    expect(auth.message.to).toBe(CANONICAL_COLLECTOR);
++    expect(getEip3009DepositCollectorAddress(OTHER)).toBe(CANONICAL_COLLECTOR);
++  });
++});
++
++describe("batch-settlement deployment registry — registered chain", () => {
++  beforeEach(() => {
++    registerBatchSettlementDeployment(AEVUM, {
++      settlement: SETTLEMENT.toLowerCase() as `0x${string}`,
++      erc3009DepositCollector: COLLECTOR,
++    });
++  });
++
++  it("is exported from every batch-settlement barrel and shares one registry", () => {
++    for (const barrel of [rootBarrel, clientBarrel, serverBarrel, facilitatorBarrel]) {
++      expect(barrel.registerBatchSettlementDeployment).toBe(registerBatchSettlementDeployment);
++      expect(barrel.getBatchSettlementAddresses(AEVUM).settlement).toBe(SETTLEMENT);
++    }
++  });
++
++  it("resolves by CAIP-2 network or chain id, checksummed, without affecting other chains", () => {
++    expect(getBatchSettlementAddresses(AEVUM)).toEqual({
++      settlement: SETTLEMENT,
++      erc3009DepositCollector: COLLECTOR,
++    });
++    expect(getBatchSettlementAddresses(AEVUM_CHAIN_ID).settlement).toBe(SETTLEMENT);
++    expect(getBatchSettlementAddresses(OTHER).settlement).toBe(CANONICAL_SETTLEMENT);
++  });
++
++  it("falls back to canonical after unregistering", () => {
++    unregisterBatchSettlementDeployment(AEVUM_CHAIN_ID);
++    expect(getBatchSettlementAddresses(AEVUM).settlement).toBe(CANONICAL_SETTLEMENT);
++  });
++
++  it("uses the registered settlement as EIP-712 verifyingContract and in the channel id", () => {
++    expect(getBatchSettlementEip712Domain(AEVUM_CHAIN_ID).verifyingContract).toBe(SETTLEMENT);
++    const id = computeChannelId(config(), AEVUM);
++    expect(id).toBe(channelIdWithSettlement(config(), AEVUM_CHAIN_ID, SETTLEMENT));
++    expect(id).not.toBe(channelIdWithSettlement(config(), AEVUM_CHAIN_ID, CANONICAL_SETTLEMENT));
++  });
++
++  it("client deposit: ERC-3009 `to` is the registered collector, voucher domain is the registered settlement", async () => {
++    const signer = clientSigner();
++    const result = await createBatchSettlementEIP3009DepositPayload(
++      signer,
++      2,
++      requirements(AEVUM),
++      config(),
++      "10000",
++      "1000",
++    );
++    const auth = signer.signTypedData.mock.calls.find(
++      ([m]) => m.primaryType === "ReceiveWithAuthorization",
++    )![0];
++    expect(auth.message.to).toBe(COLLECTOR);
++    const voucher = signer.signTypedData.mock.calls.find(([m]) => m.primaryType === "Voucher")![0];
++    expect(voucher.domain.verifyingContract).toBe(SETTLEMENT);
++    const payload = result.payload as unknown as BatchSettlementDepositPayload;
++    expect(payload.voucher.channelId).toBe(computeChannelId(config(), AEVUM));
++    // The server-side local verify accepts it under the same registered domain.
++    const asVoucher = { type: "voucher", channelConfig: config(), voucher: payload.voucher };
++    expect(await verifyEoaVoucherSignature(asVoucher as never, AEVUM)).toBe(true);
++    // ...and rejects it when checked against the canonical domain.
++    unregisterBatchSettlementDeployment(AEVUM);
++    expect(await verifyEoaVoucherSignature(asVoucher as never, AEVUM)).toBe(false);
++  });
++
++  it("client recovery read targets the registered settlement", async () => {
++    const signer = clientSigner();
++    const id = computeChannelId(config(), AEVUM);
++    await readChannelBalanceAndTotalClaimed(signer, id, AEVUM);
++    expect(signer.readContract).toHaveBeenCalledWith(
++      expect.objectContaining({ address: SETTLEMENT, functionName: "channels", args: [id] }),
++    );
++  });
++
++  it("facilitator reads (multicall) and event filters use the registered settlement", async () => {
++    mockedMulticall.mockResolvedValueOnce([
++      { status: "success", result: [1n, 0n] },
++      { status: "success", result: [0n, 0n] },
++      { status: "success", result: 0n },
++    ]);
++    const id = computeChannelId(config(), AEVUM);
++    await readChannelState(facilitatorSigner(), id, AEVUM);
++    const calls = mockedMulticall.mock.calls[0][1] as Array<{ address: string }>;
++    expect(calls.map(c => c.address)).toEqual([SETTLEMENT, SETTLEMENT, SETTLEMENT]);
++
++    const logs = [depositedLog(CANONICAL_SETTLEMENT, id, 5n), depositedLog(SETTLEMENT, id, 7n)];
++    expect(findChannelEvents(logs, "Deposited", id, AEVUM).map(e => e.args.amount)).toEqual([7n]);
++    expect(findChannelEvents(logs, "Deposited", id, OTHER).map(e => e.args.amount)).toEqual([5n]);
++
++    const claimed = [claimedLog(CANONICAL_SETTLEMENT, id, 3n), claimedLog(SETTLEMENT, id, 4n)];
++    expect([...claimedRowKeysFromLogs(claimed, AEVUM)]).toEqual([`${id.toLowerCase()}:4`]);
++    expect([...claimedRowKeysFromLogs(claimed)]).toEqual([`${id.toLowerCase()}:3`]);
++  });
++
++  it("facilitator deposit: simulation, pre-state reads and tx go to the registered settlement with the registered collector", async () => {
++    const cfg = config();
++    const id = computeChannelId(cfg, AEVUM);
++    const deposit = (await createBatchSettlementEIP3009DepositPayload(
++      clientSigner(),
++      2,
++      requirements(AEVUM),
++      cfg,
++      "10000",
++      "1000",
++    )) as { payload: unknown };
++    const signer = facilitatorSigner([depositedLog(SETTLEMENT, id, 10_000n)]);
++    mockedMulticall.mockResolvedValue([
++      { status: "success", result: [0n, 0n] },
++      { status: "success", result: 1_000_000n },
++      { status: "success", result: [0n, 0n] },
++      { status: "success", result: 0n },
++    ]);
++    const scheme = new BatchSettlementEvmScheme(signer, authorizer);
++    const payment = {
++      x402Version: 2,
++      accepted: { scheme: "batch-settlement", network: AEVUM },
++      payload: deposit.payload,
++    } as unknown as PaymentPayload;
++
++    const verified = await scheme.verify(payment, requirements(AEVUM));
++    expect(verified.isValid).toBe(true);
++    const settled = await scheme.settle(payment, requirements(AEVUM));
++    expect(settled.success).toBe(true);
++    expect(settled.extra).toMatchObject({ channelState: { channelId: id, balance: "10000" } });
++
++    const preStateTargets = (mockedMulticall.mock.calls[0][1] as Array<{ address: string }>).map(
++      c => c.address,
++    );
++    expect(preStateTargets).toEqual([SETTLEMENT, ASSET, SETTLEMENT, SETTLEMENT]);
++    expect(signer.readContract).toHaveBeenCalledWith(
++      expect.objectContaining({ address: SETTLEMENT, functionName: "deposit" }),
++    );
++    expect(signer.writeContract).toHaveBeenCalledWith(
++      expect.objectContaining({ address: SETTLEMENT, functionName: "deposit" }),
++    );
++    const write = (signer.writeContract as ReturnType<typeof vi.fn>).mock.calls[0][0];
++    expect(write.args[2]).toBe(COLLECTOR);
++    for (const [arg] of (signer.readContract as ReturnType<typeof vi.fn>).mock.calls) {
++      expect(arg.address).not.toBe(CANONICAL_SETTLEMENT);
++    }
++  });
++
++  it("facilitator claim and settle txs go to the registered settlement; settle gas limit is configurable", async () => {
++    const cfg = config();
++    const voucherSig = await signVoucher(
++      { address: payerAccount.address, signTypedData: m => payerAccount.signTypedData(m as never) },
++      computeChannelId(cfg, AEVUM),
++      "1000",
++      AEVUM,
++    );
++    const signer = facilitatorSigner();
++    const scheme = new BatchSettlementEvmScheme(signer, authorizer, { settleGasLimit: 150_000n });
++    const envelope = (payload: unknown) =>
++      ({
++        x402Version: 2,
++        accepted: { scheme: "batch-settlement", network: AEVUM },
++        payload,
++      }) as unknown as PaymentPayload;
++
++    const claim = await scheme.settle(
++      envelope({
++        type: "claim",
++        claims: [
++          {
++            voucher: { channel: cfg, maxClaimableAmount: "1000" },
++            signature: voucherSig.signature,
++            totalClaimed: "1000",
++          },
++        ],
++      }),
++      requirements(AEVUM),
++    );
++    expect(claim.success).toBe(true);
++    const settle = await scheme.settle(
++      envelope({ type: "settle", receiver: RECEIVER, token: ASSET }),
++      requirements(AEVUM),
++    );
++    expect(settle.success).toBe(true);
++
++    const writes = (signer.writeContract as ReturnType<typeof vi.fn>).mock.calls.map(([a]) => a);
++    expect(writes.map(w => [w.functionName, w.address])).toEqual([
++      ["claimWithSignature", SETTLEMENT],
++      ["settle", SETTLEMENT],
++    ]);
++    expect(writes[1].gas).toBe(150_000n);
++    for (const [arg] of (signer.readContract as ReturnType<typeof vi.fn>).mock.calls) {
++      expect(arg.address).toBe(SETTLEMENT);
++    }
++  });
++
++  it("settle keeps the upstream 120k gas limit when not configured", async () => {
++    const signer = facilitatorSigner();
++    const scheme = new BatchSettlementEvmScheme(signer, authorizer);
++    await scheme.settle(
++      {
++        x402Version: 2,
++        accepted: { scheme: "batch-settlement", network: AEVUM },
++        payload: { type: "settle", receiver: RECEIVER, token: ASSET },
++      } as unknown as PaymentPayload,
++      requirements(AEVUM),
++    );
++    expect((signer.writeContract as ReturnType<typeof vi.fn>).mock.calls[0][0].gas).toBe(120_000n);
++  });
++});

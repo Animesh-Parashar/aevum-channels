@@ -53,3 +53,9 @@ export {
   recoverFromOnChainState,
   recoverFromSignature,
 } from "./recovery";
+export {
+  registerBatchSettlementDeployment,
+  unregisterBatchSettlementDeployment,
+  getBatchSettlementAddresses,
+} from "../deployments";
+export type { BatchSettlementDeployment } from "../deployments";

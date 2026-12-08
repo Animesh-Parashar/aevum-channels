@@ -3,7 +3,7 @@ import { getAddress, isAddressEqual, parseEventLogs } from "viem";
 import { FacilitatorEvmSigner } from "../../signer";
 import { BatchSettlementSettlePayload } from "../types";
 import { batchSettlementABI } from "../abi";
-import { BATCH_SETTLEMENT_ADDRESS } from "../constants";
+import { getBatchSettlementAddresses } from "../deployments";
 import * as Errors from "../errors";
 import { truncateErrorMessage } from "../../utils";
 import { waitAndReturnSettleResponse } from "../../shared/settleReceipt";
@@ -24,7 +24,7 @@ import { waitAndReturnSettleResponse } from "../../shared/settleReceipt";
  * value leaves roughly a 2x margin over the observed transfer-path cost.
  * `deposit-permit2.ts` uses the same explicit-gas pattern.
  */
-const SETTLE_GAS_LIMIT = 120_000n;
+export const SETTLE_GAS_LIMIT = 120_000n;
 
 /**
  * Transfers claimed funds from the contract.
@@ -36,6 +36,7 @@ const SETTLE_GAS_LIMIT = 120_000n;
  * @param payload - Settle payload containing the receiver address and token address.
  * @param requirements - Payment requirements for network identification.
  * @param dataSuffix - Optional hex suffix appended to the settlement transaction.
+ * @param gasLimit - Gas limit for the `settle` transaction.
  * @returns A {@link SettleResponse} with the transaction hash on success.
  */
 export async function executeSettle(
@@ -43,9 +44,10 @@ export async function executeSettle(
   payload: BatchSettlementSettlePayload,
   requirements: PaymentRequirements,
   dataSuffix?: `0x${string}`,
+  gasLimit: bigint = SETTLE_GAS_LIMIT,
 ): Promise<SettleResponse> {
   const network = requirements.network;
-  const contractAddr = getAddress(BATCH_SETTLEMENT_ADDRESS);
+  const contractAddr = getBatchSettlementAddresses(network).settlement;
   const receiver = getAddress(payload.receiver);
   const token = getAddress(payload.token);
 
@@ -101,7 +103,7 @@ export async function executeSettle(
       abi: batchSettlementABI,
       functionName: "settle",
       args: [receiver, token],
-      gas: SETTLE_GAS_LIMIT,
+      gas: gasLimit,
       dataSuffix,
     });
 
