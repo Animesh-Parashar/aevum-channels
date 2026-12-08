@@ -1,0 +1,39 @@
+{
+  "label": "testnet-receipt",
+  "description": "Settlement stages of the testnet claim and settle transactions, observed by the running apps/server (finality tracker in cdk mode, polled every 30 s). Times are upper bounds: a transition happened at or before the observation time.",
+  "network": "aevum-testnet-44005",
+  "rpc": "https://rpc-test.qday.info",
+  "method": "zkevm_batchNumberByBlockNumber(block) compared with zkevm_virtualBatchNumber / zkevm_verifiedBatchNumber; batch L1 tx hashes from zkevm_getBatchByNumber.",
+  "transactions": [
+    {
+      "kind": "claimWithSignature",
+      "txHash": "0x40873d070371c78b407e7eec708d45973caae777daaaa5bb46e7b6d7ca57cb9a",
+      "block": 5218097,
+      "batch": 706711,
+      "minedAt": "2026-12-08T18:37:21Z",
+      "virtualObservedBy": "2026-12-08T19:06:52Z",
+      "verifiedObservedBy": "2026-12-08T20:04:45Z",
+      "sendSequencesTxHash": "0xcc4c230e09ab714eb4010dcbce654fbe2fddf5c6d7c88168b18f234f3020afa1",
+      "verifyBatchTxHash": "0x2cae6bd627021f71601e35beeaf21279a4b14afe106636eb068cff825eb90a57"
+    },
+    {
+      "kind": "settle",
+      "txHash": "0x4f7ccd963122f15b57def6bbb5b758e85b1808f2330b2982303364afe8d3020e",
+      "block": 5218105,
+      "batch": 706711,
+      "minedAt": "2026-12-08T18:37:29Z",
+      "virtualObservedBy": "2026-12-08T19:06:52Z",
+      "verifiedObservedBy": "2026-12-08T20:04:45Z"
+    },
+    {
+      "kind": "deposit",
+      "txHash": "0x0b6191cd2bdb761c273f6f1a24503af1172e0745298dbca8efb73f790195fa36",
+      "block": 5218081,
+      "batch": 706709,
+      "minedAt": "2026-12-08T18:37:05Z",
+      "virtualObservedBy": "2026-12-08T19:06:52Z",
+      "verifiedObservedBy": "2026-12-08T20:04:10Z"
+    }
+  ],
+  "summary": "trusted ~1 s; virtual within 29.5 min; verified within 87.4 min of the claim being mined. The verify/sequence tx hashes refer to the QDay data-availability chain, whose RPC is not public, so they are recorded but not independently re-checked here."
+}

@@ -47,6 +47,9 @@ These numbers come from the Aevum testnet run in `bench/results/channel-testnet-
   - [`initiateWithdraw`](https://explorer-test.qday.info/tx/0xd4cf999e1ef31b1718ff922492bdf31cd24f3fd2559aa0ed62577cd104ae766c) used 55,134 gas [R].
   - The watcher sent a [claim](https://explorer-test.qday.info/tx/0x16650aae116f053155b6412160a885056a5428584e0e8293197889101f926383) about 15 s later, which used 62,706 gas [R].
 
+- **Timed withdrawal finished on testnet.** After the 2-hour `withdrawDelay`, the agent key's [`finalizeWithdraw`](https://explorer-test.qday.info/tx/0xc70117b06a8863d8e63c09ee74f39129e24c59d4e2bad85f12e7fbe33f053a6c) (63,836 gas [R]) paid the payer exactly 812,677 base units. That is the 835,593 requested minus the 22,916 the watcher had already claimed for the receiver.
+- **Finality observed on testnet** (`bench/results/testnet-finality.json`). The claim was mined at 18:37:21 UTC. It was *virtual* (batch sequenced) by 19:06:52, within 29.5 min, and *verified* by 20:04:45, within 87.4 min. Both times are polling upper bounds.
+
 **Labels:** [R] is an Aevum testnet receipt, [F] is a receipt from an anvil fork of Aevum, and [X] is arithmetic over [R] and [F] values. The full tables, the assumptions and other projects' public receipts are in [`bench/RESULTS.md`](bench/RESULTS.md).
 
 ## Live deployment (QDay Aevum testnet, chain 44005)

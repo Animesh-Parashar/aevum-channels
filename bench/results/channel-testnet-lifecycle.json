@@ -10,29 +10,82 @@
     "commit": "12c4b0c",
     "script": "apps/server (POST /api/demo/agent/run, /api/demo/claim, /api/demo/settle)"
   },
-  "measuredAtN": [300],
+  "measuredAtN": [
+    300
+  ],
   "lockedCapital": {
     "depositBaseUnits": "1000000",
     "pricePerRequestBaseUnits": "1000",
     "decimals": 6,
-    "note": "Max price 0.001 tUSD8; actual charges varied 100–1000 base units (300 requests were charged 164,407 base units in total)."
+    "note": "Max price 0.001 tUSD8; actual charges varied 100\u20131000 base units (300 requests were charged 164,407 base units in total)."
   },
   "steps": {
-    "deposit": { "gasUsed": 161266, "txCount": 1, "label": "testnet-receipt", "txHashes": ["0x0b6191cd2bdb761c273f6f1a24503af1172e0745298dbca8efb73f790195fa36"], "function": "x402BatchSettlement.deposit via ERC3009DepositCollector (payer's first deposit)" },
-    "topUp": { "gasUsed": 144134, "txCount": 1, "label": "testnet-receipt", "txHashes": ["0x3db6247ed0bc634019820e15825c67bc11bd1343018fa638bd39b0864f3192a2"], "function": "x402BatchSettlement.deposit via ERC3009DepositCollector", "note": "Same payer's deposit into a second channel (warm token/collector storage); used as the cost of an additional deposit." },
-    "claim": { "gasUsed": 79806, "txCount": 1, "label": "testnet-receipt", "txHashes": ["0x40873d070371c78b407e7eec708d45973caae777daaaa5bb46e7b6d7ca57cb9a"], "function": "x402BatchSettlement.claimWithSignature (1 channel, voucher covering 300 requests)" },
-    "settle": { "gasUsed": 76179, "txCount": 1, "label": "testnet-receipt", "txHashes": ["0x4f7ccd963122f15b57def6bbb5b758e85b1808f2330b2982303364afe8d3020e"], "function": "x402BatchSettlement.settle (first settle to this receiver)" }
+    "deposit": {
+      "gasUsed": 161266,
+      "txCount": 1,
+      "label": "testnet-receipt",
+      "txHashes": [
+        "0x0b6191cd2bdb761c273f6f1a24503af1172e0745298dbca8efb73f790195fa36"
+      ],
+      "function": "x402BatchSettlement.deposit via ERC3009DepositCollector (payer's first deposit)"
+    },
+    "topUp": {
+      "gasUsed": 144134,
+      "txCount": 1,
+      "label": "testnet-receipt",
+      "txHashes": [
+        "0x3db6247ed0bc634019820e15825c67bc11bd1343018fa638bd39b0864f3192a2"
+      ],
+      "function": "x402BatchSettlement.deposit via ERC3009DepositCollector",
+      "note": "Same payer's deposit into a second channel (warm token/collector storage); used as the cost of an additional deposit."
+    },
+    "claim": {
+      "gasUsed": 79806,
+      "txCount": 1,
+      "label": "testnet-receipt",
+      "txHashes": [
+        "0x40873d070371c78b407e7eec708d45973caae777daaaa5bb46e7b6d7ca57cb9a"
+      ],
+      "function": "x402BatchSettlement.claimWithSignature (1 channel, voucher covering 300 requests)"
+    },
+    "settle": {
+      "gasUsed": 76179,
+      "txCount": 1,
+      "label": "testnet-receipt",
+      "txHashes": [
+        "0x4f7ccd963122f15b57def6bbb5b758e85b1808f2330b2982303364afe8d3020e"
+      ],
+      "function": "x402BatchSettlement.settle (first settle to this receiver)"
+    }
   },
   "includeRefundInLifecycle": false,
   "voucher": {
     "onchainGasPerVoucher": 0,
     "signatureBytes": 65,
-    "verifyLatencyMs": { "p50": 8.98, "p95": 10.93, "n": 300, "method": "Server-side handling time of a paid request (voucher verification + response), measured by apps/server; agent in the same process on the same host. Excludes network latency." }
+    "verifyLatencyMs": {
+      "p50": 8.98,
+      "p95": 10.93,
+      "n": 300,
+      "method": "Server-side handling time of a paid request (voucher verification + response), measured by apps/server; agent in the same process on the same host. Excludes network latency."
+    }
   },
   "settlementLatency": null,
   "related": {
-    "initiateWithdraw": { "gasUsed": 55134, "txHash": "0xd4cf999e1ef31b1718ff922492bdf31cd24f3fd2559aa0ed62577cd104ae766c" },
-    "claimTriggeredByWithdrawWatcher": { "gasUsed": 62706, "txHash": "0x16650aae116f053155b6412160a885056a5428584e0e8293197889101f926383", "note": "Sent ~15 s after initiateWithdraw was observed." },
-    "overclaimSimulation": "eth_call of claimWithSignature with totalClaimed 165453 > signed ceiling 164453 reverted with ClaimExceedsCeiling (not broadcast on testnet)."
+    "initiateWithdraw": {
+      "gasUsed": 55134,
+      "txHash": "0xd4cf999e1ef31b1718ff922492bdf31cd24f3fd2559aa0ed62577cd104ae766c"
+    },
+    "claimTriggeredByWithdrawWatcher": {
+      "gasUsed": 62706,
+      "txHash": "0x16650aae116f053155b6412160a885056a5428584e0e8293197889101f926383",
+      "note": "Sent ~15 s after initiateWithdraw was observed."
+    },
+    "overclaimSimulation": "eth_call of claimWithSignature with totalClaimed 165453 > signed ceiling 164453 reverted with ClaimExceedsCeiling (not broadcast on testnet).",
+    "finalizeWithdraw": {
+      "gasUsed": 63836,
+      "txHash": "0xc70117b06a8863d8e63c09ee74f39129e24c59d4e2bad85f12e7fbe33f053a6c",
+      "block": 5225335,
+      "note": "Sent by the agent key (payerAuthorizer) after withdrawDelay (7200 s). Paid 812,677 base units to the payer: the requested 835,593 minus the 22,916 the withdraw watcher claimed during the delay. Funds went to the payer, not the agent key."
+    }
   }
 }
