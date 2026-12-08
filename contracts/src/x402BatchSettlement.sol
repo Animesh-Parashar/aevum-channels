@@ -5,7 +5,7 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Multicall} from "@openzeppelin/contracts/utils/Multicall.sol";
-import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 
@@ -17,11 +17,11 @@ import {IDepositCollector} from "./interfaces/IDepositCollector.sol";
 /// @dev Channel identity is derived from an immutable `ChannelConfig`:
 ///      `channelId = keccak256(abi.encode(channelConfig))`.
 ///      Deploy at the same address on every chain via CREATE2.
-///      Uses `ReentrancyGuardTransient` (EIP-1153); deploy only where transient storage is supported.
+///      Aevum build: uses storage-based `ReentrancyGuard` (Shanghai EVM has no EIP-1153 transient storage).
 ///      Fee-on-transfer and rebasing tokens are not recommended and are not guaranteed to behave like standard ERC-20s.
 ///
 /// @author Coinbase
-contract x402BatchSettlement is EIP712, Multicall, ReentrancyGuardTransient {
+contract x402BatchSettlement is EIP712, Multicall, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     // =========================================================================
@@ -529,7 +529,8 @@ contract x402BatchSettlement is EIP712, Multicall, ReentrancyGuardTransient {
 
         address payerAuth = vc.voucher.channel.payerAuthorizer;
         if (payerAuth != address(0)) {
-            address recovered = ECDSA.recoverCalldata(digest, vc.signature);
+            // Aevum: OZ v5.3.0 has no recoverCalldata; recover(bytes memory) applies the same 65-byte/low-s rules.
+            address recovered = ECDSA.recover(digest, vc.signature);
             if (recovered != payerAuth) revert InvalidSignature();
         } else {
             if (!SignatureChecker.isValidSignatureNow(vc.voucher.channel.payer, digest, vc.signature)) {

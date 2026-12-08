@@ -1,11 +1,11 @@
 {
   "baseline_erc20_transfer": "46777",
-  "claim_10_channels": "255684",
-  "claim_1_voucher": "65469",
-  "deposit_erc20_pull_first": "98656",
-  "deposit_erc3009_first": "105014",
-  "deposit_permit2_mock_first": "131130",
-  "refund_full_receiverAuth": "68520",
-  "refund_with_signature_relay": "78948",
-  "settle_receiver_token": "63358"
+  "claim_10_channels": "259112",
+  "claim_1_voucher": "67503",
+  "deposit_erc20_pull_first": "100537",
+  "deposit_erc3009_first": "107188",
+  "deposit_permit2_mock_first": "133329",
+  "refund_full_receiverAuth": "70535",
+  "refund_with_signature_relay": "80963",
+  "settle_receiver_token": "65385"
 }
