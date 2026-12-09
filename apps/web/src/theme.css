@@ -6,23 +6,24 @@
 
 :root {
   /* Flat palette: solid surfaces, one accent, no gradients. */
-  --bg: #0a0b0f;
-  --bg-2: #0f1117;
-  --surface: #12141b;
-  --surface-2: #181b24;
-  --surface-solid: #12141b;
-  --ink: #f2f3f7;
-  --ink-2: #b4b8c6;
-  --muted: #8b90a0; /* >= 6:1 on --bg */
-  --line: #22252f;
-  --line-2: #323644;
+  --bg: #0e0e0f;
+  --bg-2: #121212;
+  --surface: #161617;
+  --surface-2: #1c1c1c;
+  --surface-solid: #161617;
+  --ink: #f4f4f4;
+  --ink-2: #c4c4c4;
+  --muted: #a4a4a4; /* >= 7:1 on --bg */
+  --line: #262627;
+  --line-2: #3a3a3a;
 
-  --accent: #c8f04a; /* single brand accent (lime) */
-  --accent-ink: #0a0b0f;
-  --accent-dim: #2a3312;
+  --accent: #60f2ff; /* single accent: QDay cyan (qday.io live indicators) */
+  --accent-ink: #04181b;
+  --accent-dim: #0e2b2e;
+  --accent-hover: #93f7ff;
   --cyan: var(--accent);
   --violet: var(--accent);
-  --magenta: #f2f3f7;
+  --magenta: #f4f4f4;
   --lime: var(--accent);
   --amber: #f5b83d;
   --red: #f2706b;
@@ -37,8 +38,8 @@
   --warn-bg: #2a2112;
   --alert: #f2706b;
   --alert-bg: #2c1615;
-  --info: #7cc4ff;
-  --info-bg: #132232;
+  --info: #4d8bff; /* QDay link blue */
+  --info-bg: #121c33;
   --mock: #e58cf5;
   --mock-bg: #2a1730;
 

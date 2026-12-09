@@ -926,7 +926,7 @@ a:hover {
   color: var(--accent-ink);
 }
 .btn-primary:hover:not(:disabled) {
-  background: #d8ff63;
+  background: var(--accent-hover);
 }
 .btn-secondary {
   background: transparent;
