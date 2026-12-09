@@ -40,7 +40,7 @@ export function ChannelPanel({
       )}
       {!channel && <p className="muted small">No channel open yet. Step 3 opens one.</p>}
       <dl className="facts">
-        <Row k="Channel id">{channel ? <code className="mono" title={channel.channelId}>{channel.channelId.slice(0, 10)}…{channel.channelId.slice(-6)}</code> : '—'}</Row>
+        <Row k="Channel id">{channel ? <code className="mono" title={channel.channelId}>{channel.channelId.slice(0, 10)}…{channel.channelId.slice(-6)}</code> : 'n/a'}</Row>
         <Row k="Deposited" hint="Sum of Deposited events for this channel seen by this server process">
           {channel && channel.deposited == null ? <span className="small muted">not observed by this process</span> : <Amount value={channel?.deposited} />}
         </Row>
@@ -67,7 +67,7 @@ export function ChannelPanel({
         </Row>
         <Row k="Withdrawal">
           {!channel || !w ? (
-            '—'
+            'n/a'
           ) : w.pending ? (
             <>
               <Badge tone="warn">pending</Badge>
@@ -85,10 +85,10 @@ export function ChannelPanel({
               <TxLink hash={lastTx.hash} />
             </>
           ) : (
-            '—'
+            'n/a'
           )}
         </Row>
-        <Row k="Policy decision">{lastDecision ? <span className="small"><code className="mono">{lastDecision.type}</code></span> : '—'}</Row>
+        <Row k="Policy decision">{lastDecision ? <span className="small"><code className="mono">{lastDecision.type}</code></span> : 'n/a'}</Row>
       </dl>
     </aside>
   )

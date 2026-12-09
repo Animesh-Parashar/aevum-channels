@@ -304,7 +304,7 @@ function SessionTable({ txs, paid, exact, mode }: { txs: OnchainTx[]; paid?: num
               <th scope="row">x402 exact (one transfer per request)</th>
               {exTotal === undefined ? (
                 <td colSpan={4} className="muted wrap" data-testid="baseline-missing">
-                  Not measured yet — no <code>exact-baseline</code> receipts from the server and no bench results.
+                  Not measured yet: no <code>exact-baseline</code> receipts from the server and no bench results.
                 </td>
               ) : (
                 <>

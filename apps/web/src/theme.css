@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Design tokens shared by the landing sections and the lab. Dark, flat, one accent colour. */
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+:root {
+  /* Flat palette: solid surfaces, one accent, no gradients. */
+  --bg: #0a0b0f;
+  --bg-2: #0f1117;
+  --surface: #12141b;
+  --surface-2: #181b24;
+  --surface-solid: #12141b;
+  --ink: #f2f3f7;
+  --ink-2: #b4b8c6;
+  --muted: #8b90a0; /* >= 6:1 on --bg */
+  --line: #22252f;
+  --line-2: #323644;
+
+  --accent: #c8f04a; /* single brand accent (lime) */
+  --accent-ink: #0a0b0f;
+  --accent-dim: #2a3312;
+  --cyan: var(--accent);
+  --violet: var(--accent);
+  --magenta: #f2f3f7;
+  --lime: var(--accent);
+  --amber: #f5b83d;
+  --red: #f2706b;
+  --grad: var(--accent);
+  --grad-soft: var(--accent-dim);
+  --glow-cyan: 0 0 0 1px var(--accent);
+  --glow-violet: 0 0 0 1px var(--line-2);
+
+  --ok: #6fdc8c;
+  --ok-bg: #13261a;
+  --warn: #f5b83d;
+  --warn-bg: #2a2112;
+  --alert: #f2706b;
+  --alert-bg: #2c1615;
+  --info: #7cc4ff;
+  --info-bg: #132232;
+  --mock: #e58cf5;
+  --mock-bg: #2a1730;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --glass-blur: 0px;
+  --display: 'Space Grotesk Variable', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --maxw: 1200px;
+  color-scheme: dark;
+}
+
+/* Accent text helper (kept name for compatibility; solid colour). */
+.grad-text {
+  color: var(--accent);
+}
+
+/* Glass card helper. */
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* Scroll-reveal: add .reveal; the useReveal hook adds .in when visible. */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.9s var(--ease-out),
+    transform 0.9s var(--ease-out);
+}
+.reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

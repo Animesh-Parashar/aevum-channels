@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Formatting helpers. Everything is bigint-safe and returns "—" for unknown input. */
+/** Formatting helpers. Everything is bigint-safe and returns "n/a" for unknown input. */
 
-export const DASH = '—'
+export const DASH = 'n/a'
 
 const INT_RE = /^-?\d+$/
 

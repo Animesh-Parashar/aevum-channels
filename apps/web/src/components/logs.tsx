@@ -123,7 +123,7 @@ export function TxTable({ txs, empty = 'No transactions yet.' }: { txs: OnchainT
                 <td><TxLink tx={t} /></td>
                 <td className="r num">{t.tier === 'pending' ? <span className="muted">pending</span> : formatInt(t.gasUsed)}</td>
                 <td>
-                  {t.tier ? <Badge tone={tierTone(t.tier)}>{t.tier}</Badge> : '—'}
+                  {t.tier ? <Badge tone={tierTone(t.tier)}>{t.tier}</Badge> : 'n/a'}
                   {t.status === 'reverted' && (
                     <>
                       {' '}
@@ -131,7 +131,7 @@ export function TxTable({ txs, empty = 'No transactions yet.' }: { txs: OnchainT
                     </>
                   )}
                 </td>
-                <td className="r num">{t.block ? formatInt(t.block) : '—'}</td>
+                <td className="r num">{t.block ? formatInt(t.block) : 'n/a'}</td>
               </tr>
             ))
           )}
@@ -156,7 +156,7 @@ export function ChainTiers({ chain }: { chain?: ChainInfo }) {
         <Row k="Virtual lag">{formatSeconds(chain?.lagSeconds?.virtual)}</Row>
         <Row k="Verified lag">{formatSeconds(chain?.lagSeconds?.verified)}</Row>
         <Row k="Tier source" hint="cdk: zkEVM batch RPCs · tags: safe/finalized block tags (anvil forks) · depth: confirmations">
-          {chain?.mode ?? '—'}
+          {chain?.mode ?? 'n/a'}
         </Row>
       </dl>
     </div>

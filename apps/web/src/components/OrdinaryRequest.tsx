@@ -60,7 +60,7 @@ export function OrdinaryRequest({
                 </span>
               </>
             ) : (
-              <span className="muted">— (no 402 seen yet)</span>
+              <span className="muted">n/a (no 402 seen yet)</span>
             )}
           </span>
         </li>
@@ -77,7 +77,7 @@ export function OrdinaryRequest({
                 <span className="muted small">({formatMs(firstPaid.latencyMs)})</span>
               </>
             ) : (
-              <span className="muted">— (no paid request seen yet; run step 3)</span>
+              <span className="muted">n/a (no paid request seen yet; run step 3)</span>
             )}
           </span>
         </li>
@@ -112,8 +112,8 @@ export function OrdinaryRequest({
                   </p>
                   {accept && (
                     <dl className="facts facts-grid">
-                      <div className="row"><dt>Scheme</dt><dd><code>{accept.scheme ?? '—'}</code></dd></div>
-                      <div className="row"><dt>Network</dt><dd><code>{accept.network ?? '—'}</code></dd></div>
+                      <div className="row"><dt>Scheme</dt><dd><code>{accept.scheme ?? 'n/a'}</code></dd></div>
+                      <div className="row"><dt>Network</dt><dd><code>{accept.network ?? 'n/a'}</code></dd></div>
                       <div className="row"><dt>Max price</dt><dd><Amount value={accept.amount ?? accept.maxAmountRequired} /></dd></div>
                     </dl>
                   )}

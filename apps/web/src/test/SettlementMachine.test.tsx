@@ -44,11 +44,11 @@ describe('SettlementMachine', () => {
   it('shows dashes, not zeros, when there is no channel yet', () => {
     render(<SettlementMachine />)
     for (const k of ['accepted', 'trusted', 'virtual', 'verified', 'settled']) {
-      expect(within(screen.getByTestId(`stage-${k}`)).getByText('—')).toBeTruthy()
+      expect(within(screen.getByTestId(`stage-${k}`)).getByText('n/a')).toBeTruthy()
       expect(screen.getByTestId(`stage-${k}`).className).not.toContain('done')
     }
     expect(screen.queryByText(/0\.000000/)).toBeNull()
-    expect(screen.getByTestId('policy-decision').textContent).toBe('—')
+    expect(screen.getByTestId('policy-decision').textContent).toBe('n/a')
   })
 
   it('flags paused deposits', () => {

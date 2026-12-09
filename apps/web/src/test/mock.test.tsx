@@ -27,7 +27,7 @@ describe('mock mode labelling', () => {
     expect(screen.getByRole('note').textContent).toContain('MOCK DATA')
     // a tag next to the channel panel and every block of values
     expect(screen.getAllByText('MOCK DATA').length).toBeGreaterThan(8)
-    expect(screen.getByText('mock replay')).toBeTruthy()
+    expect(screen.getAllByText('mock replay').length).toBeGreaterThan(0)
   })
 
   it('shows no mock label against a live server', async () => {

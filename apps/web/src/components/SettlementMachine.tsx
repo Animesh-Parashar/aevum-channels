@@ -86,7 +86,7 @@ export function SettlementMachine({
         <div className="row">
           <dt>New deposits</dt>
           <dd>
-            {depositsPaused === undefined ? '—' : depositsPaused ? <Badge tone="warn">paused (deadline guard or operator)</Badge> : <Badge tone="ok">accepted</Badge>}
+            {depositsPaused === undefined ? 'n/a' : depositsPaused ? <Badge tone="warn">paused (deadline guard or operator)</Badge> : <Badge tone="ok">accepted</Badge>}
           </dd>
         </div>
         <div className="row">
@@ -94,10 +94,10 @@ export function SettlementMachine({
           <dd data-testid="policy-decision">
             {lastDecision ? (
               <>
-                <code className="mono">{lastDecision.type}</code> — {lastDecision.message}
+                <code className="mono">{lastDecision.type}</code>: {lastDecision.message}
               </>
             ) : (
-              '—'
+              'n/a'
             )}
           </dd>
         </div>

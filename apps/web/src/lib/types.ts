@@ -2,7 +2,7 @@
 /**
  * Wire types for the demo server API (apps/API.md) and the settlement policy status
  * (packages/settlement-policy/src/policy.ts `getStatus()`). Every field is treated as
- * possibly missing: the UI shows "—" rather than inventing a value.
+ * possibly missing: the UI shows "n/a" rather than inventing a value.
  * All amounts are decimal strings in tUSD8 base units (6 decimals).
  */
 

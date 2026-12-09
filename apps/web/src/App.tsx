@@ -11,6 +11,10 @@ import { formatInt, formatMs, formatTime } from './lib/format'
 import { getDemoToken, setDemoToken, type PostResult, type Transport } from './lib/transport'
 import type { Decision, OnchainTx } from './lib/types'
 import { pickChannel, useDerived, useLab } from './lib/useLab'
+import { Hero } from './landing/Hero'
+import { Nav } from './landing/Nav'
+import { HowItWorks } from './landing/HowItWorks'
+import { Evidence } from './landing/Evidence'
 
 const RUN_REQUESTS = 300
 
@@ -37,7 +41,7 @@ export function MockBanner({ mock }: { mock: boolean }) {
   if (!mock) return null
   return (
     <div className="mock-banner" role="note">
-      <strong>MOCK DATA</strong> — this page is replaying a fixture (<code>?mock=1</code>). No server is involved and none of these numbers were measured. Remove{' '}
+      <strong>MOCK DATA</strong>: this page is replaying a fixture (<code>?mock=1</code>). No server is involved and none of these numbers were measured. Remove{' '}
       <code>?mock=1</code> to use the live server.
     </div>
   )
@@ -77,25 +81,25 @@ export function App({ transport }: { transport: Transport }) {
           Skip to the steps
         </a>
         <MockBanner mock={transport.mock} />
-        <header className="hero">
-          <div className="hero-inner">
-            <p className="eyebrow">Payment lab</p>
-            <h1>Aevum Channels</h1>
+        <Nav network={config?.network} conn={state.conn} />
+        <Hero network={config?.network} mode={config?.mode} conn={state.conn} settlement={config?.contracts?.settlement} explorer={config?.explorer} />
+        <HowItWorks />
+        <Evidence explorer={config?.explorer} />
+        <section id="lab" className="lab" aria-labelledby="lab-title">
+          <div className="lab-head">
+            <p className="section-kicker">Live lab</p>
+            <h2 id="lab-title">
+              Run the mechanism, <span className="grad-text">step by step</span>
+            </h2>
             <p className="intro">
-              AI agents pay an API per request with <strong>x402</strong>. Normally every paid request is its own on-chain stablecoin transaction. Here the agent{' '}
-              <strong>deposits tUSD8 once</strong> into an on-chain channel, then pays each request with an <strong>off-chain voucher</strong> — a signature over the running
-              total. The API provider later <strong>claims and settles many requests in one transaction</strong>. This is x402's <code>batch-settlement</code> scheme, running on
-              QDay Aevum.
-            </p>
-            <p className="intro">
-              Aevum confirms transactions in three stages — <em>trusted</em> (≈ 1 s), <em>virtual</em> (≈ 30 min) and <em>verified</em> (≈ 75–96 min). The server's settlement
-              policy tracks its claims through those stages, re-claims if a claim is rolled back, and claims immediately when the agent starts a withdrawal.
+              Every control below talks to the demo server, and every number comes from its <code>/api/status</code> and <code>/api/events</code>. Run paid requests, claim, settle, try
+              an over-claim, start a withdrawal, and watch the settlement policy react across Aevum's trusted → virtual → verified tiers.
             </p>
             <div className="meta" aria-label="Connection">
               <MetaItem k="Network">
                 {config ? (
                   <>
-                    {config.network ?? '—'} {mode && <Badge tone={fork ? 'warn' : 'info'}>{fork ? 'local fork of Aevum testnet' : mode}</Badge>}
+                    {config.network ?? 'n/a'} {mode && <Badge tone={fork ? 'warn' : 'info'}>{fork ? 'local fork of Aevum testnet' : mode}</Badge>}
                   </>
                 ) : (
                   <span className="muted">{state.configError ? `config unavailable (${state.configError})` : 'loading…'}</span>
@@ -113,7 +117,6 @@ export function App({ transport }: { transport: Transport }) {
             </div>
             {state.statusError && <p className="result err">Could not load status: {state.statusError}. Retrying.</p>}
           </div>
-        </header>
 
         <div className="layout">
           <div className="side">
@@ -185,7 +188,7 @@ export function App({ transport }: { transport: Transport }) {
               lead={
                 <p>
                   Each request now carries a voucher: a signature saying “you may claim up to <em>this</em> cumulative amount”. The server checks the signature off-chain and serves
-                  the request — no transaction per request. The price varies per request (up to <Amount value={config?.price?.max} />
+                  the request, with no transaction per request. The price varies per request (up to <Amount value={config?.price?.max} />
                   ), so the <em>signed ceiling</em> can be higher than what was actually charged.
                 </p>
               }
@@ -197,7 +200,7 @@ export function App({ transport }: { transport: Transport }) {
                 {run ? (
                   <>
                     <p className="counter">
-                      On-chain transactions during these requests: <strong className="num">{runTxs ? runTxs.length : '—'}</strong>
+                      On-chain transactions during these requests: <strong className="num">{runTxs ? runTxs.length : 'n/a'}</strong>
                       {runTxs && runTxs.length > 0 && (
                         <span className="small muted">
                           {' '}
@@ -265,7 +268,7 @@ export function App({ transport }: { transport: Transport }) {
                 <p>
                   The provider turns the latest voucher into money with one <strong>claim</strong> transaction (it covers every request so far), then <strong>settle</strong> pays
                   the claimed total out to its address. The server does this on a schedule
-                  {config?.policy?.claimIntervalSecs ? ` (claim every ${config.policy.claimIntervalSecs} s, settle every ${config.policy.settleIntervalSecs ?? '—'} s)` : ''}; the
+                  {config?.policy?.claimIntervalSecs ? ` (claim every ${config.policy.claimIntervalSecs} s, settle every ${config.policy.settleIntervalSecs ?? 'n/a'} s)` : ''}; the
                   buttons do it now.
                 </p>
               }
@@ -375,7 +378,7 @@ export function App({ transport }: { transport: Transport }) {
                 <p className="small">
                   New deposits are refused (HTTP 402 <code>aevum_deposits_paused</code>) when the deadline guard trips or the operator pauses them. Vouchers on channels that are
                   already funded are still served. Currently:{' '}
-                  {status?.depositsPaused === undefined ? '—' : status.depositsPaused ? <Badge tone="warn">paused</Badge> : <Badge tone="ok">accepted</Badge>}
+                  {status?.depositsPaused === undefined ? 'n/a' : status.depositsPaused ? <Badge tone="warn">paused</Badge> : <Badge tone="ok">accepted</Badge>}
                 </p>
                 <ActionButton action="deposits/pause" body={{ paused: !status?.depositsPaused }} variant="secondary">
                   {status?.depositsPaused ? 'Resume new deposits' : 'Pause new deposits'}
@@ -409,10 +412,27 @@ export function App({ transport }: { transport: Transport }) {
             </Step>
           </main>
         </div>
+        </section>
         <footer className="foot">
+          <div className="foot-row">
+            <span className="foot-brand">
+              Aevum <span className="grad-text">Channels</span>
+            </span>
+            <nav className="foot-links" aria-label="Footer">
+              <a href="https://github.com/Animesh-Parashar/aevum-channels" target="_blank" rel="noreferrer">
+                GitHub
+              </a>
+              <a href="https://github.com/x402-foundation/x402" target="_blank" rel="noreferrer">
+                Upstream x402
+              </a>
+              <a href={config?.explorer ?? 'https://explorer-test.qday.info'} target="_blank" rel="noreferrer">
+                Aevum testnet explorer
+              </a>
+            </nav>
+          </div>
           <p className="small muted">
-            Aevum Channels · Apache-2.0 · Every number on this page comes from the server's <code>/api/status</code> and <code>/api/events</code>; “—” means the server has not
-            reported it.
+            Apache-2.0 · Builds on x402's batch-settlement contracts and SDK (Apache-2.0). Lab numbers come from the server's <code>/api/status</code> and <code>/api/events</code>;
+            “n/a” means the server has not reported it.
           </p>
         </footer>
       </DemoContext.Provider>
@@ -464,7 +484,7 @@ function StaleVoucherResult({ r }: { r: PostResult }) {
               {b.channelId.slice(0, 10)}…
             </code>
           ) : (
-            '—'
+            'n/a'
           )}
         </dd>
       </div>
@@ -499,7 +519,7 @@ function OverclaimResult({ r }: { r: PostResult }) {
       </div>
       <div className="row">
         <dt>Simulation</dt>
-        <dd>{str(x.simulatedRevert) ? <Badge tone={x.simulatedRevert === 'ClaimExceedsCeiling' ? 'ok' : 'alert'}>reverted: {str(x.simulatedRevert)}</Badge> : '—'}</dd>
+        <dd>{str(x.simulatedRevert) ? <Badge tone={x.simulatedRevert === 'ClaimExceedsCeiling' ? 'ok' : 'alert'}>reverted: {str(x.simulatedRevert)}</Badge> : 'n/a'}</dd>
       </div>
       <div className="row">
         <dt>Sent tx</dt>
@@ -528,7 +548,7 @@ function RollbackResult({ r }: { r: PostResult }) {
   return (
     <div className="result-facts">
       <p className="small">
-        Rolled back: {(x.rolledBackClaims ?? []).length ? x.rolledBackClaims!.map((h) => <TxLink key={h} hash={h} />) : '—'} · Re-claimed:{' '}
+        Rolled back: {(x.rolledBackClaims ?? []).length ? x.rolledBackClaims!.map((h) => <TxLink key={h} hash={h} />) : 'n/a'} · Re-claimed:{' '}
         {(x.reclaimTxs ?? []).length ? x.reclaimTxs!.map((h) => <TxLink key={h} hash={h} />) : 'none'}
       </p>
       {ids.length > 0 && (

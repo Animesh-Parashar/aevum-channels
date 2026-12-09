@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { liveTransport, mockTransport, type Fixture, type Transport } from './lib/transport'
+import './theme.css'
 import './styles.css'
 
 async function pickTransport(): Promise<Transport> {
