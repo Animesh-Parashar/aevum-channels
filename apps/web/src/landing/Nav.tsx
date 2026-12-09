@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState } from 'react'
+import { TABS, type TabId } from '../lib/useTab'
 import './hero.css'
+import './tabs.css'
 
 export const REPO_URL = 'https://github.com/Animesh-Parashar/aevum-channels'
 
@@ -58,9 +60,11 @@ function GitHubIcon() {
 export interface NavProps {
   network?: string
   conn: string
+  /** Currently shown tab; highlights its link. */
+  active?: TabId
 }
 
-export function Nav({ network, conn }: NavProps) {
+export function Nav({ network, conn, active }: NavProps) {
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 12)
@@ -72,22 +76,20 @@ export function Nav({ network, conn }: NavProps) {
   return (
     <header className={`lp-nav${scrolled ? ' is-scrolled' : ''}`}>
       <nav className="lp-nav-inner" aria-label="Primary">
-        <a className="lp-brand" href="#top">
+        <a className="lp-brand" href="#overview">
           <LogoMark />
           <span className="lp-brand-name">
             Aevum <span className="lp-brand-accent">Channels</span>
           </span>
         </a>
-        <ul className="lp-links">
-          <li>
-            <a href="#how">How it works</a>
-          </li>
-          <li>
-            <a href="#evidence">Evidence</a>
-          </li>
-          <li>
-            <a href="#lab">Lab</a>
-          </li>
+        <ul className="lp-links lp-tabs">
+          {TABS.map((t) => (
+            <li key={t.id}>
+              <a href={`#${t.id}`} aria-current={active === t.id ? 'page' : undefined} className={active === t.id ? 'is-active' : undefined}>
+                {t.label}
+              </a>
+            </li>
+          ))}
         </ul>
         <div className="lp-nav-right">
           <LivePill network={network} conn={conn} className="lp-pill--nav" />

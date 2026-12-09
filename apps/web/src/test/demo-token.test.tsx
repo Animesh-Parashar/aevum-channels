@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
 import { DEMO_TOKEN_KEY, liveTransport, mockTransport, type Fixture, type PostResult, type Transport } from '../lib/transport'
 import type { DemoAction, LabConfig } from '../lib/types'
@@ -20,6 +20,11 @@ const live = (config: LabConfig, post: (a: DemoAction) => Promise<PostResult>): 
   subscribe: (_e, onConn) => (onConn('connecting'), () => {}),
   post,
   probeQuote: async () => ({ httpStatus: 0 }),
+})
+
+// The lab controls live on the Lab tab.
+beforeEach(() => {
+  window.location.hash = '#lab'
 })
 
 describe('demo token', () => {

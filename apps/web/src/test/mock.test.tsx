@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
 import { CostTable } from '../components/CostTable'
 import { LabContext } from '../components/primitives'
@@ -18,6 +18,11 @@ const silentLive = (): Transport => ({
   subscribe: (_e, onConn) => (onConn('connecting'), () => {}),
   post: async () => ({ httpStatus: 404, body: { ok: false, error: 'Not Found' } }),
   probeQuote: async () => ({ httpStatus: 0 }),
+})
+
+// The lab controls live on the Lab tab.
+beforeEach(() => {
+  window.location.hash = '#lab'
 })
 
 describe('mock mode labelling', () => {

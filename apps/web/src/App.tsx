@@ -15,6 +15,7 @@ import { Hero } from './landing/Hero'
 import { Nav } from './landing/Nav'
 import { HowItWorks } from './landing/HowItWorks'
 import { Evidence } from './landing/Evidence'
+import { TABS, useTab, type TabId } from './lib/useTab'
 
 const RUN_REQUESTS = 300
 
@@ -52,6 +53,7 @@ const matches = (re: RegExp) => (d: Decision) => re.test(d.type) || re.test(d.me
 
 export function App({ transport }: { transport: Transport }) {
   const { state, post } = useLab(transport)
+  const tab = useTab()
   const [selected, setSelected] = useState<string>()
   const { config, status, txs, decisions, requests, run } = state
   const channel = pickChannel(status, requests, selected)
@@ -71,348 +73,382 @@ export function App({ transport }: { transport: Transport }) {
   const runRejected = runRequests.length - runPaid
   const refusedAfterWithdraw = requests.filter((r) => r.status !== 200 && r.reason && /withdraw/i.test(r.reason)).slice(-5)
 
-  const demo = useMemo(() => ({ post, disabled: state.demoDisabled, unavailable: state.unavailable }), [post, state.demoDisabled, state.unavailable])
+  const demo = useMemo(
+    () => ({
+      post,
+      disabled: state.demoDisabled,
+      unavailable: state.unavailable,
+    }),
+    [post, state.demoDisabled, state.unavailable],
+  )
   const lab = useMemo(() => ({ config, mock: transport.mock }), [config, transport.mock])
 
   return (
     <LabContext.Provider value={lab}>
       <DemoContext.Provider value={demo}>
-        <a href="#steps" className="skip">
-          Skip to the steps
+        <a href="#main-content" className="skip">
+          Skip to content
         </a>
         <MockBanner mock={transport.mock} />
-        <Nav network={config?.network} conn={state.conn} />
-        <Hero network={config?.network} mode={config?.mode} conn={state.conn} settlement={config?.contracts?.settlement} explorer={config?.explorer} />
-        <HowItWorks />
-        <Evidence explorer={config?.explorer} />
-        <section id="lab" className="lab" aria-labelledby="lab-title">
-          <div className="lab-head">
-            <p className="section-kicker">Live lab</p>
-            <h2 id="lab-title">
-              Run the mechanism, <span className="grad-text">step by step</span>
-            </h2>
-            <p className="intro">
-              Every control below talks to the demo server, and every number comes from its <code>/api/status</code> and <code>/api/events</code>. Run paid requests, claim, settle, try
-              an over-claim, start a withdrawal, and watch the settlement policy react across Aevum's trusted → virtual → verified tiers.
-            </p>
-            <div className="meta" aria-label="Connection">
-              <MetaItem k="Network">
-                {config ? (
-                  <>
-                    {config.network ?? 'n/a'} {mode && <Badge tone={fork ? 'warn' : 'info'}>{fork ? 'local fork of Aevum testnet' : mode}</Badge>}
-                  </>
-                ) : (
-                  <span className="muted">{state.configError ? `config unavailable (${state.configError})` : 'loading…'}</span>
-                )}
-              </MetaItem>
-              <MetaItem k="Live updates">
-                <ConnBadge conn={state.conn} />
-              </MetaItem>
-              <MetaItem k="Settlement contract">
-                <AddressLink address={config?.contracts?.settlement} />
-              </MetaItem>
-              <MetaItem k="Receiver">
-                <AddressLink address={config?.receiver} />
-              </MetaItem>
-            </div>
-            {state.statusError && <p className="result err">Could not load status: {state.statusError}. Retrying.</p>}
-          </div>
-
-        <div className="layout">
-          <div className="side">
-            <ChannelPanel channel={channel} status={status} lastDecision={lastDecision} channels={status?.channels ?? []} onSelect={setSelected} />
-          </div>
-          <main id="steps" className="steps">
-            <DemoDisabledNote />
-            {config?.demoControls === 'token' && !transport.mock && <DemoTokenInput />}
-            <TestnetControlsNote mode={mode} />
-
-            <Step
-              n={1}
-              title="An ordinary paid request"
-              lead={
-                <p>
-                  x402 reuses HTTP status <strong>402 Payment Required</strong>. The first call gets a 402 that lists what the API accepts; the agent signs a payment and repeats the
-                  call. Below is the first such pair this server reported.
+        <Nav network={config?.network} conn={state.conn} active={tab} />
+        {tab === 'overview' && (
+          <TabPanel id="overview" label="Overview">
+            <Hero network={config?.network} mode={config?.mode} conn={state.conn} settlement={config?.contracts?.settlement} explorer={config?.explorer} />
+            <NextTab current="overview" />
+          </TabPanel>
+        )}
+        {tab === 'how' && (
+          <TabPanel id="how" label="How it works">
+            <HowItWorks />
+            <NextTab current="how" />
+          </TabPanel>
+        )}
+        {tab === 'evidence' && (
+          <TabPanel id="evidence" label="Evidence">
+            <Evidence explorer={config?.explorer} />
+            <NextTab current="evidence" />
+          </TabPanel>
+        )}
+        {tab === 'lab' && (
+          <TabPanel id="lab" label="Lab">
+            <section className="lab" aria-labelledby="lab-title">
+              <div className="lab-head">
+                <p className="section-kicker">Live lab</p>
+                <h2 id="lab-title">
+                  Run the mechanism, <span className="grad-text">step by step</span>
+                </h2>
+                <p className="intro">
+                  Every control below talks to the demo server, and every number comes from its <code>/api/status</code> and <code>/api/events</code>. Run paid requests, claim,
+                  settle, try an over-claim, start a withdrawal, and watch the settlement policy react across Aevum's trusted → virtual → verified tiers.
                 </p>
-              }
-            >
-              <OrdinaryRequest first402={first402} firstPaid={firstPaid} unpaidProbes={status?.requests?.unpaidProbes} probe={() => transport.probeQuote()} />
-            </Step>
+                <div className="meta" aria-label="Connection">
+                  <MetaItem k="Network">
+                    {config ? (
+                      <>
+                        {config.network ?? 'n/a'} {mode && <Badge tone={fork ? 'warn' : 'info'}>{fork ? 'local fork of Aevum testnet' : mode}</Badge>}
+                      </>
+                    ) : (
+                      <span className="muted">{state.configError ? `config unavailable (${state.configError})` : 'loading…'}</span>
+                    )}
+                  </MetaItem>
+                  <MetaItem k="Live updates">
+                    <ConnBadge conn={state.conn} />
+                  </MetaItem>
+                  <MetaItem k="Settlement contract">
+                    <AddressLink address={config?.contracts?.settlement} />
+                  </MetaItem>
+                  <MetaItem k="Receiver">
+                    <AddressLink address={config?.receiver} />
+                  </MetaItem>
+                </div>
+                {state.statusError && <p className="result err">Could not load status: {state.statusError}. Retrying.</p>}
+              </div>
 
-            <Step
-              n={2}
-              title="Open a funded channel"
-              lead={
-                <p>
-                  Instead of paying per request on-chain, the agent locks a deposit in the settlement contract once. That escrow backs every voucher it signs afterwards. The demo
-                  agent opens a channel automatically the first time it runs (step 3).
-                </p>
-              }
-            >
-              <dl className="facts facts-grid">
-                <div className="row">
-                  <dt>Deposited</dt>
-                  <dd>
-                    {channel && channel.deposited == null ? <span className="small muted">not observed by this server process</span> : <Amount value={channel?.deposited} />}
-                    <span className="hint">sum of Deposited events</span>
-                  </dd>
+              <div className="layout">
+                <div className="side">
+                  <ChannelPanel channel={channel} status={status} lastDecision={lastDecision} channels={status?.channels ?? []} onSelect={setSelected} />
                 </div>
-                <div className="row">
-                  <dt>Escrow balance</dt>
-                  <dd>
-                    <Amount value={channel?.escrow} />
-                    <span className="hint">on-chain channel balance</span>
-                  </dd>
-                </div>
-                <div className="row">
-                  <dt>Payer (agent)</dt>
-                  <dd>
-                    <AddressLink address={channel?.payer} />
-                  </dd>
-                </div>
-                <div className="row">
-                  <dt>Token</dt>
-                  <dd>
-                    <AddressLink address={config?.contracts?.token} />
-                  </dd>
-                </div>
-              </dl>
-              <MockTag />
-              <TxTable txs={byKinds(txs, ['deposit'])} empty="No deposit yet." />
-            </Step>
+                <div id="steps" className="steps">
+                  <DemoDisabledNote />
+                  {config?.demoControls === 'token' && !transport.mock && <DemoTokenInput />}
+                  <TestnetControlsNote mode={mode} />
 
-            <Step
-              n={3}
-              title="Pay hundreds of requests with vouchers"
-              lead={
-                <p>
-                  Each request now carries a voucher: a signature saying “you may claim up to <em>this</em> cumulative amount”. The server checks the signature off-chain and serves
-                  the request, with no transaction per request. The price varies per request (up to <Amount value={config?.price?.max} />
-                  ), so the <em>signed ceiling</em> can be higher than what was actually charged.
-                </p>
-              }
-            >
-              <ActionButton action="agent/run" body={{ requests: RUN_REQUESTS }}>
-                Run {RUN_REQUESTS} paid requests
-              </ActionButton>
-              <div className="counters" aria-live="polite">
-                {run ? (
-                  <>
-                    <p className="counter">
-                      On-chain transactions during these requests: <strong className="num">{runTxs ? runTxs.length : 'n/a'}</strong>
-                      {runTxs && runTxs.length > 0 && (
-                        <span className="small muted">
-                          {' '}
-                          ({runTxs.map((t) => (t.kind === 'deposit' ? 'deposit opening the channel' : t.kind)).join(', ')})
-                        </span>
-                      )}
-                    </p>
-                    <p className="small">
-                      {run.active ? <Badge tone="info">running</Badge> : <Badge tone="ok">done</Badge>} {runPaid} of {run.requested} paid
-                      {runRejected > 0 ? `, ${runRejected} refused` : ''}
-                      {run.done && (
+                  <Step
+                    n={1}
+                    title="An ordinary paid request"
+                    lead={
+                      <p>
+                        x402 reuses HTTP status <strong>402 Payment Required</strong>. The first call gets a 402 that lists what the API accepts; the agent signs a payment and
+                        repeats the call. Below is the first such pair this server reported.
+                      </p>
+                    }
+                  >
+                    <OrdinaryRequest first402={first402} firstPaid={firstPaid} unpaidProbes={status?.requests?.unpaidProbes} probe={() => transport.probeQuote()} />
+                  </Step>
+
+                  <Step
+                    n={2}
+                    title="Open a funded channel"
+                    lead={
+                      <p>
+                        Instead of paying per request on-chain, the agent locks a deposit in the settlement contract once. That escrow backs every voucher it signs afterwards. The
+                        demo agent opens a channel automatically the first time it runs (step 3).
+                      </p>
+                    }
+                  >
+                    <dl className="facts facts-grid">
+                      <div className="row">
+                        <dt>Deposited</dt>
+                        <dd>
+                          {channel && channel.deposited == null ? <span className="small muted">not observed by this server process</span> : <Amount value={channel?.deposited} />}
+                          <span className="hint">sum of Deposited events</span>
+                        </dd>
+                      </div>
+                      <div className="row">
+                        <dt>Escrow balance</dt>
+                        <dd>
+                          <Amount value={channel?.escrow} />
+                          <span className="hint">on-chain channel balance</span>
+                        </dd>
+                      </div>
+                      <div className="row">
+                        <dt>Payer (agent)</dt>
+                        <dd>
+                          <AddressLink address={channel?.payer} />
+                        </dd>
+                      </div>
+                      <div className="row">
+                        <dt>Token</dt>
+                        <dd>
+                          <AddressLink address={config?.contracts?.token} />
+                        </dd>
+                      </div>
+                    </dl>
+                    <MockTag />
+                    <TxTable txs={byKinds(txs, ['deposit'])} empty="No deposit yet." />
+                  </Step>
+
+                  <Step
+                    n={3}
+                    title="Pay hundreds of requests with vouchers"
+                    lead={
+                      <p>
+                        Each request now carries a voucher: a signature saying “you may claim up to <em>this</em> cumulative amount”. The server checks the signature off-chain and
+                        serves the request, with no transaction per request. The price varies per request (up to <Amount value={config?.price?.max} />
+                        ), so the <em>signed ceiling</em> can be higher than what was actually charged.
+                      </p>
+                    }
+                  >
+                    <ActionButton action="agent/run" body={{ requests: RUN_REQUESTS }}>
+                      Run {RUN_REQUESTS} paid requests
+                    </ActionButton>
+                    <div className="counters" aria-live="polite">
+                      {run ? (
                         <>
-                          {' '}
-                          · server: <code className="mono">run.done</code> “{run.done.message}”
+                          <p className="counter">
+                            On-chain transactions during these requests: <strong className="num">{runTxs ? runTxs.length : 'n/a'}</strong>
+                            {runTxs && runTxs.length > 0 && (
+                              <span className="small muted"> ({runTxs.map((t) => (t.kind === 'deposit' ? 'deposit opening the channel' : t.kind)).join(', ')})</span>
+                            )}
+                          </p>
+                          <p className="small">
+                            {run.active ? <Badge tone="info">running</Badge> : <Badge tone="ok">done</Badge>} {runPaid} of {run.requested} paid
+                            {runRejected > 0 ? `, ${runRejected} refused` : ''}
+                            {run.done && (
+                              <>
+                                {' '}
+                                · server: <code className="mono">run.done</code> “{run.done.message}”
+                              </>
+                            )}
+                          </p>
                         </>
+                      ) : lastRunDone ? (
+                        <p className="small">
+                          Last run on this server ({formatTime(lastRunDone.at)}
+                          ): “{lastRunDone.message}”. Start a run here to count the on-chain transactions it causes.
+                        </p>
+                      ) : (
+                        <p className="small muted">No agent run yet.</p>
                       )}
-                    </p>
-                  </>
-                ) : lastRunDone ? (
-                  <p className="small">
-                    Last run on this server ({formatTime(lastRunDone.at)}): “{lastRunDone.message}”. Start a run here to count the on-chain transactions it causes.
-                  </p>
-                ) : (
-                  <p className="small muted">No agent run yet.</p>
-                )}
-              </div>
-              <dl className="facts facts-grid">
-                <div className="row">
-                  <dt>Paid-request attempts</dt>
-                  <dd className="num">
-                    {formatInt(status?.requests?.total)}
-                    <span className="hint">requests that carried a payment</span>
-                  </dd>
-                </div>
-                <div className="row">
-                  <dt>Paid</dt>
-                  <dd className="num">{formatInt(status?.requests?.paid)}</dd>
-                </div>
-                <div className="row">
-                  <dt>Rejected</dt>
-                  <dd className="num">{formatInt(status?.requests?.rejected)}</dd>
-                </div>
-                <div className="row">
-                  <dt>Unpaid 402 probes</dt>
-                  <dd className="num">
-                    {formatInt(status?.requests?.unpaidProbes)}
-                    <span className="hint">first call of each request, before the voucher</span>
-                  </dd>
-                </div>
-                <div className="row">
-                  <dt>Latency p50 / p95</dt>
-                  <dd className="num">
-                    {formatMs(status?.requests?.p50ms)} / {formatMs(status?.requests?.p95ms)}
-                  </dd>
-                </div>
-              </dl>
-              <MockTag />
-              <RequestLog requests={requests} total={state.requestCount} />
-            </Step>
+                    </div>
+                    <dl className="facts facts-grid">
+                      <div className="row">
+                        <dt>Paid-request attempts</dt>
+                        <dd className="num">
+                          {formatInt(status?.requests?.total)}
+                          <span className="hint">requests that carried a payment</span>
+                        </dd>
+                      </div>
+                      <div className="row">
+                        <dt>Paid</dt>
+                        <dd className="num">{formatInt(status?.requests?.paid)}</dd>
+                      </div>
+                      <div className="row">
+                        <dt>Rejected</dt>
+                        <dd className="num">{formatInt(status?.requests?.rejected)}</dd>
+                      </div>
+                      <div className="row">
+                        <dt>Unpaid 402 probes</dt>
+                        <dd className="num">
+                          {formatInt(status?.requests?.unpaidProbes)}
+                          <span className="hint">first call of each request, before the voucher</span>
+                        </dd>
+                      </div>
+                      <div className="row">
+                        <dt>Latency p50 / p95</dt>
+                        <dd className="num">
+                          {formatMs(status?.requests?.p50ms)} / {formatMs(status?.requests?.p95ms)}
+                        </dd>
+                      </div>
+                    </dl>
+                    <MockTag />
+                    <RequestLog requests={requests} total={state.requestCount} />
+                  </Step>
 
-            <Step
-              n={4}
-              title="Claim and settle"
-              lead={
-                <p>
-                  The provider turns the latest voucher into money with one <strong>claim</strong> transaction (it covers every request so far), then <strong>settle</strong> pays
-                  the claimed total out to its address. The server does this on a schedule
-                  {config?.policy?.claimIntervalSecs ? ` (claim every ${config.policy.claimIntervalSecs} s, settle every ${config.policy.settleIntervalSecs ?? 'n/a'} s)` : ''}; the
-                  buttons do it now.
-                </p>
-              }
-            >
-              <div className="actions">
-                <ActionButton action="claim">Claim now</ActionButton>
-                <ActionButton action="settle" variant="secondary">
-                  Settle now
-                </ActionButton>
-              </div>
-              <MockTag />
-              <TxTable txs={byKinds(txs, ['claim', 'settle'])} empty="No claim or settle transactions yet." />
-            </Step>
+                  <Step
+                    n={4}
+                    title="Claim and settle"
+                    lead={
+                      <p>
+                        The provider turns the latest voucher into money with one <strong>claim</strong> transaction (it covers every request so far), then <strong>settle</strong>{' '}
+                        pays the claimed total out to its address. The server does this on a schedule
+                        {config?.policy?.claimIntervalSecs
+                          ? ` (claim every ${config.policy.claimIntervalSecs} s, settle every ${config.policy.settleIntervalSecs ?? 'n/a'} s)`
+                          : ''}
+                        ; the buttons do it now.
+                      </p>
+                    }
+                  >
+                    <div className="actions">
+                      <ActionButton action="claim">Claim now</ActionButton>
+                      <ActionButton action="settle" variant="secondary">
+                        Settle now
+                      </ActionButton>
+                    </div>
+                    <MockTag />
+                    <TxTable txs={byKinds(txs, ['claim', 'settle'])} empty="No claim or settle transactions yet." />
+                  </Step>
 
-            <Step
-              n={5}
-              title="Measured cost vs a per-request baseline"
-              lead={
-                <p>
-                  Gas of a full channel lifecycle, next to x402's <code>exact</code> scheme, which sends one token transfer per paid request. The first table comes from the
-                  benchmark receipts in <code>bench/results</code>; the second from this server session's own transactions. Every number carries its source label.
-                </p>
-              }
-            >
-              <CostTable txs={txs} paid={status?.requests?.paid} bench={state.bench} benchError={state.benchError} mode={mode} />
-            </Step>
+                  <Step
+                    n={5}
+                    title="Measured cost vs a per-request baseline"
+                    lead={
+                      <p>
+                        Gas of a full channel lifecycle, next to x402's <code>exact</code> scheme, which sends one token transfer per paid request. The first table comes from the
+                        benchmark receipts in <code>bench/results</code>; the second from this server session's own transactions. Every number carries its source label.
+                      </p>
+                    }
+                  >
+                    <CostTable txs={txs} paid={status?.requests?.paid} bench={state.bench} benchError={state.benchError} mode={mode} />
+                  </Step>
 
-            <Step
-              n={6}
-              title="Safety: an over-claim is rejected"
-              lead={
-                <p>
-                  The provider can never take more than the agent signed for. This button makes the server try to claim more than the latest voucher's ceiling; the contract
-                  should revert with <code>ClaimExceedsCeiling</code>.
-                </p>
-              }
-            >
-              <ActionButton action="attack/overclaim" variant="danger" renderResult={(r) => <OverclaimResult r={r} />}>
-                Try an over-claim
-              </ActionButton>
-              <DecisionLog decisions={decisions} filter={matches(/overclaim|over-claim|ClaimExceedsCeiling/i)} limit={5} label="Over-claim outcome" />
-              <TxTable txs={byKinds(txs, ['attack'])} empty={fork ? 'No over-claim transaction sent yet.' : 'On testnet the over-claim is only simulated (eth_call); no transaction is sent.'} />
-            </Step>
-
-            <Step
-              n={7}
-              title="Recovery and withdrawal"
-              lead={
-                <>
-                  <p>
-                    <strong>Recovery:</strong> wipe the agent's local voucher state; it recovers the running total from the server and keeps paying.
-                  </p>
-                  <p>
-                    <strong>Withdrawal:</strong> the agent can start a timed withdrawal
-                    {config?.policy?.withdrawDelay ? ` (${Math.round(config.policy.withdrawDelay / 60)} min delay)` : ''}. The server's watcher sees it, claims everything accepted
-                    immediately, and refuses new vouchers on that channel. <strong>Refund</strong> closes the channel cooperatively and returns the unused escrow.
-                  </p>
-                </>
-              }
-            >
-              <div className="actions">
-                <ActionButton action="agent/reset-state" variant="secondary">
-                  Reset agent state (recovery)
-                </ActionButton>
-                <ActionButton action="withdraw/initiate" variant="secondary">
-                  Initiate withdrawal
-                </ActionButton>
-                <ActionButton action="refund" variant="secondary">
-                  Refund
-                </ActionButton>
-              </div>
-              <div className="sub-box">
-                <h3 className="h-small">Paying on the withdrawing channel</h3>
-                <p className="small">
-                  After a withdrawal starts, the built-in agent moves to a fresh channel, so the refusal never shows on its own. This button makes the agent deliberately sign one
-                  more voucher on the channel with the pending withdrawal and send it. The server should answer <strong>402</strong>{' '}
-                  <code>invalid_batch_settlement_evm_withdrawal_pending</code>. No transaction is sent.
-                </p>
-                <ActionButton action="agent/stale-voucher" variant="danger" renderResult={(r) => <StaleVoucherResult r={r} />}>
-                  Try to pay on the withdrawing channel
-                </ActionButton>
-              </div>
-              <h3 className="h-small">Policy reaction</h3>
-              <DecisionLog decisions={decisions} filter={matches(/^withdraw\.|claim\.triggered|deadline|agent\.|refund|run\.done/i)} limit={8} label="Withdrawal and recovery decisions" />
-              {refusedAfterWithdraw.length > 0 && (
-                <p className="small">
-                  Vouchers refused after withdrawal: <strong className="num">{refusedAfterWithdraw.length}</strong> (latest: “{refusedAfterWithdraw.at(-1)?.reason}”)
-                </p>
-              )}
-              <TxTable txs={byKinds(txs, ['initiateWithdraw', 'finalizeWithdraw', 'refund'])} empty="No withdrawal or refund transactions yet." />
-            </Step>
-
-            <Step
-              n={8}
-              title="Aevum settlement policy"
-              lead={
-                <p>
-                  Money moves through five states. Until a claim is <em>verified</em> on L1, a rollback of Aevum's trusted state could undo it; the policy tracks each claim and
-                  re-claims if it disappears.
-                </p>
-              }
-            >
-              <SettlementMachine channel={channel} settled={status?.receiver?.settled} depositsPaused={status?.depositsPaused} lastDecision={lastDecision} />
-              <ChainTiers chain={status?.chain} />
-              <div className="sub-box">
-                <h3 className="h-small">Deposit guard</h3>
-                <p className="small">
-                  New deposits are refused (HTTP 402 <code>aevum_deposits_paused</code>) when the deadline guard trips or the operator pauses them. Vouchers on channels that are
-                  already funded are still served. Currently:{' '}
-                  {status?.depositsPaused === undefined ? 'n/a' : status.depositsPaused ? <Badge tone="warn">paused</Badge> : <Badge tone="ok">accepted</Badge>}
-                </p>
-                <ActionButton action="deposits/pause" body={{ paused: !status?.depositsPaused }} variant="secondary">
-                  {status?.depositsPaused ? 'Resume new deposits' : 'Pause new deposits'}
-                </ActionButton>
-                <DecisionLog decisions={decisions} filter={matches(/^deposits\.|admission\./i)} limit={5} label="Deposit guard decisions" />
-              </div>
-              {fork && (
-                <div className="fork-box">
-                  <h3 className="h-small">
-                    Fork-only control <Badge tone="warn">local fork</Badge>
-                  </h3>
-                  <p className="small">
-                    Snapshot the fork, let the server claim, then revert the snapshot: the claim vanishes as if Aevum's trusted state had rolled back. Watch the reconciler lower
-                    the channel row and claim again.
-                  </p>
-                  <div className="actions">
-                    <ActionButton action="fork/rollback-claim" variant="danger" renderResult={(r) => <RollbackResult r={r} />}>
-                      Simulate a rolled-back claim
+                  <Step
+                    n={6}
+                    title="Safety: an over-claim is rejected"
+                    lead={
+                      <p>
+                        The provider can never take more than the agent signed for. This button makes the server try to claim more than the latest voucher's ceiling; the contract
+                        should revert with <code>ClaimExceedsCeiling</code>.
+                      </p>
+                    }
+                  >
+                    <ActionButton action="attack/overclaim" variant="danger" renderResult={(r) => <OverclaimResult r={r} />}>
+                      Try an over-claim
                     </ActionButton>
-                    <ActionButton action="fork/warp" body={{ seconds: 7300 }} variant="secondary">
-                      Advance fork time 7300 s
-                    </ActionButton>
-                  </div>
-                  <DecisionLog decisions={decisions} filter={matches(/rolled|row\.lowered|reorg|claim\./i)} limit={6} label="Rollback reconciliation" />
+                    <DecisionLog decisions={decisions} filter={matches(/overclaim|over-claim|ClaimExceedsCeiling/i)} limit={5} label="Over-claim outcome" />
+                    <TxTable
+                      txs={byKinds(txs, ['attack'])}
+                      empty={fork ? 'No over-claim transaction sent yet.' : 'On testnet the over-claim is only simulated (eth_call); no transaction is sent.'}
+                    />
+                  </Step>
+
+                  <Step
+                    n={7}
+                    title="Recovery and withdrawal"
+                    lead={
+                      <>
+                        <p>
+                          <strong>Recovery:</strong> wipe the agent's local voucher state; it recovers the running total from the server and keeps paying.
+                        </p>
+                        <p>
+                          <strong>Withdrawal:</strong> the agent can start a timed withdrawal
+                          {config?.policy?.withdrawDelay ? ` (${Math.round(config.policy.withdrawDelay / 60)} min delay)` : ''}. The server's watcher sees it, claims everything
+                          accepted immediately, and refuses new vouchers on that channel. <strong>Refund</strong> closes the channel cooperatively and returns the unused escrow.
+                        </p>
+                      </>
+                    }
+                  >
+                    <div className="actions">
+                      <ActionButton action="agent/reset-state" variant="secondary">
+                        Reset agent state (recovery)
+                      </ActionButton>
+                      <ActionButton action="withdraw/initiate" variant="secondary">
+                        Initiate withdrawal
+                      </ActionButton>
+                      <ActionButton action="refund" variant="secondary">
+                        Refund
+                      </ActionButton>
+                    </div>
+                    <div className="sub-box">
+                      <h3 className="h-small">Paying on the withdrawing channel</h3>
+                      <p className="small">
+                        After a withdrawal starts, the built-in agent moves to a fresh channel, so the refusal never shows on its own. This button makes the agent deliberately sign
+                        one more voucher on the channel with the pending withdrawal and send it. The server should answer <strong>402</strong>{' '}
+                        <code>invalid_batch_settlement_evm_withdrawal_pending</code>. No transaction is sent.
+                      </p>
+                      <ActionButton action="agent/stale-voucher" variant="danger" renderResult={(r) => <StaleVoucherResult r={r} />}>
+                        Try to pay on the withdrawing channel
+                      </ActionButton>
+                    </div>
+                    <h3 className="h-small">Policy reaction</h3>
+                    <DecisionLog
+                      decisions={decisions}
+                      filter={matches(/^withdraw\.|claim\.triggered|deadline|agent\.|refund|run\.done/i)}
+                      limit={8}
+                      label="Withdrawal and recovery decisions"
+                    />
+                    {refusedAfterWithdraw.length > 0 && (
+                      <p className="small">
+                        Vouchers refused after withdrawal: <strong className="num">{refusedAfterWithdraw.length}</strong> (latest: “{refusedAfterWithdraw.at(-1)?.reason}”)
+                      </p>
+                    )}
+                    <TxTable txs={byKinds(txs, ['initiateWithdraw', 'finalizeWithdraw', 'refund'])} empty="No withdrawal or refund transactions yet." />
+                  </Step>
+
+                  <Step
+                    n={8}
+                    title="Aevum settlement policy"
+                    lead={
+                      <p>
+                        Money moves through five states. Until a claim is <em>verified</em> on L1, a rollback of Aevum's trusted state could undo it; the policy tracks each claim
+                        and re-claims if it disappears.
+                      </p>
+                    }
+                  >
+                    <SettlementMachine channel={channel} settled={status?.receiver?.settled} depositsPaused={status?.depositsPaused} lastDecision={lastDecision} />
+                    <ChainTiers chain={status?.chain} />
+                    <div className="sub-box">
+                      <h3 className="h-small">Deposit guard</h3>
+                      <p className="small">
+                        New deposits are refused (HTTP 402 <code>aevum_deposits_paused</code>) when the deadline guard trips or the operator pauses them. Vouchers on channels that
+                        are already funded are still served. Currently:{' '}
+                        {status?.depositsPaused === undefined ? 'n/a' : status.depositsPaused ? <Badge tone="warn">paused</Badge> : <Badge tone="ok">accepted</Badge>}
+                      </p>
+                      <ActionButton action="deposits/pause" body={{ paused: !status?.depositsPaused }} variant="secondary">
+                        {status?.depositsPaused ? 'Resume new deposits' : 'Pause new deposits'}
+                      </ActionButton>
+                      <DecisionLog decisions={decisions} filter={matches(/^deposits\.|admission\./i)} limit={5} label="Deposit guard decisions" />
+                    </div>
+                    {fork && (
+                      <div className="fork-box">
+                        <h3 className="h-small">
+                          Fork-only control <Badge tone="warn">local fork</Badge>
+                        </h3>
+                        <p className="small">
+                          Snapshot the fork, let the server claim, then revert the snapshot: the claim vanishes as if Aevum's trusted state had rolled back. Watch the reconciler
+                          lower the channel row and claim again.
+                        </p>
+                        <div className="actions">
+                          <ActionButton action="fork/rollback-claim" variant="danger" renderResult={(r) => <RollbackResult r={r} />}>
+                            Simulate a rolled-back claim
+                          </ActionButton>
+                          <ActionButton action="fork/warp" body={{ seconds: 7300 }} variant="secondary">
+                            Advance fork time 7300 s
+                          </ActionButton>
+                        </div>
+                        <DecisionLog decisions={decisions} filter={matches(/rolled|row\.lowered|reorg|claim\./i)} limit={6} label="Rollback reconciliation" />
+                      </div>
+                    )}
+                    <h3 className="h-small">
+                      Decision log <MockTag />
+                    </h3>
+                    <DecisionLog decisions={decisions} />
+                  </Step>
                 </div>
-              )}
-              <h3 className="h-small">
-                Decision log <MockTag />
-              </h3>
-              <DecisionLog decisions={decisions} />
-            </Step>
-          </main>
-        </div>
-        </section>
+              </div>
+            </section>
+          </TabPanel>
+        )}
         <footer className="foot">
           <div className="foot-row">
             <span className="foot-brand">
@@ -540,7 +576,13 @@ function OverclaimResult({ r }: { r: PostResult }) {
 
 function RollbackResult({ r }: { r: PostResult }) {
   const x = r.body.result as
-    | { rolledBackClaims?: string[]; reclaimTxs?: string[]; rowsBefore?: { id: string; totalClaimed?: string }[]; onchainAfterRevert?: { id: string; totalClaimed?: string }[]; rowsAfter?: { id: string; totalClaimed?: string }[] }
+    | {
+        rolledBackClaims?: string[]
+        reclaimTxs?: string[]
+        rowsBefore?: { id: string; totalClaimed?: string }[]
+        onchainAfterRevert?: { id: string; totalClaimed?: string }[]
+        rowsAfter?: { id: string; totalClaimed?: string }[]
+      }
     | undefined
   if (!x) return null
   const ids = (x.rowsBefore ?? []).map((row) => row.id)
@@ -557,9 +599,15 @@ function RollbackResult({ r }: { r: PostResult }) {
             <thead>
               <tr>
                 <th scope="col">Channel</th>
-                <th scope="col" className="r">Server row before</th>
-                <th scope="col" className="r">On-chain after revert</th>
-                <th scope="col" className="r">Server row after</th>
+                <th scope="col" className="r">
+                  Server row before
+                </th>
+                <th scope="col" className="r">
+                  On-chain after revert
+                </th>
+                <th scope="col" className="r">
+                  Server row after
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -585,6 +633,31 @@ function RollbackResult({ r }: { r: PostResult }) {
           </table>
         </div>
       )}
+    </div>
+  )
+}
+
+function TabPanel({ id, label, children }: { id: TabId; label: string; children: ReactNode }) {
+  return (
+    <main id="main-content" data-tab={id} className="tab-panel" aria-label={label} tabIndex={-1}>
+      {children}
+    </main>
+  )
+}
+
+function NextTab({ current }: { current: TabId }) {
+  const i = TABS.findIndex((t) => t.id === current)
+  const next = TABS[i + 1]
+  if (!next) return null
+  return (
+    <div className="tab-next">
+      <a href={`#${next.id}`}>
+        <span>
+          <small>Next</small>
+          {next.label}
+        </span>
+        <span aria-hidden="true">→</span>
+      </a>
     </div>
   )
 }

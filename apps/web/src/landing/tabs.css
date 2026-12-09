@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Tab navigation: each nav link shows one page (Overview, How it works, Evidence, Lab). */
+.lp-tabs a {
+  position: relative;
+}
+.lp-tabs a.is-active {
+  color: var(--ink);
+}
+.lp-tabs a.is-active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -13px;
+  height: 2px;
+  background: var(--accent);
+}
+
+/* Tab panels */
+.tab-panel {
+  min-height: calc(100vh - var(--lp-nav-h, 60px) - 8rem);
+  animation: tab-in 0.25s ease both;
+}
+.tab-panel:focus {
+  outline: none;
+}
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.tab-panel .lab {
+  border-top: 0;
+  padding-top: 3rem;
+}
+
+/* "Next" link at the bottom of a tab */
+.tab-next {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 2.5rem clamp(16px, 4vw, 32px) 1rem;
+  display: flex;
+  justify-content: flex-end;
+}
+.tab-next a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.1rem;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  transition: border-color 0.15s ease;
+}
+.tab-next a:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.tab-next small {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 400;
+}
+.tab-next span[aria-hidden] {
+  color: var(--accent);
+}
+
+/* Narrow screens: tabs move to a second, horizontally scrollable row. */
+@media (max-width: 860px) {
+  .lp-nav {
+    height: auto;
+  }
+  .lp-nav-inner {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 10px;
+  }
+  .lp-links.lp-tabs {
+    display: flex;
+    order: 3;
+    flex: 1 0 100%;
+    margin: 6px 0 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lp-tabs a {
+    white-space: nowrap;
+    padding: 10px 12px 12px;
+  }
+  .lp-tabs a.is-active::after {
+    bottom: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel {
+    animation: none;
+  }
+}
