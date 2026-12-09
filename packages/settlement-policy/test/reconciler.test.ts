@@ -76,18 +76,35 @@ describe('TierReconciler', () => {
     expect(finalizePayout(chain, CH, 1000n)).toBe(700n) // payer only gets the unclaimed remainder
   })
 
-  it('rollback reported by the tier source (reorged) is handled the same way', async () => {
-    const { chain, host, rec, tiers, journal, storage } = setup()
+  it('a tier source saying reorged/pending while the block hash is unchanged is not a rollback', async () => {
+    const { host, rec, tiers, journal, storage } = setup()
     const [r] = await host.claim()
     rec.record('claim', r.transaction)
     await rec.poll()
-    // simulate a source-detected reorg where the row was inflated but chain block hash unchanged
-    chain.ch(CH).totalClaimed = 0n
-    tiers.set(r.transaction, 'reorged')
+    const claimsBefore = host.claims.length
+    for (const tier of ['reorged', 'pending', 'dropped'] as const) {
+      tiers.set(r.transaction, tier)
+      await rec.poll()
+      expect(journal.get(r.transaction)!.state).toBe('TRUSTED') // the block still commits to the tx
+    }
+    expect(host.claims.length).toBe(claimsBefore) // no re-claim
+    expect(await stored(storage)).toBe('300')
+  })
+
+  it('an RPC error while checking the block is retried, never treated as a rollback', async () => {
+    const { chain, host, rec, journal, log } = setup()
+    const [r] = await host.claim()
+    rec.record('claim', r.transaction)
+    await rec.poll()
+    const real = chain.getBlockHash.bind(chain)
+    chain.getBlockHash = async () => { throw new Error('upstream request timed out') }
+    await rec.poll()
+    expect(journal.get(r.transaction)!.state).toBe('TRUSTED')
+    expect(log.recent().some(d => d.type === 'reconcile.error')).toBe(true)
+    chain.getBlockHash = real
+    chain.rollback(r.transaction) // a real rollback is still caught once the RPC answers
     await rec.poll()
     expect(journal.get(r.transaction)!.state).toBe('ROLLED_BACK')
-    expect(await stored(storage)).toBe('300') // lowered to 0, then re-claimed to 300
-    expect(chain.ch(CH).totalClaimed).toBe(300n)
   })
 
   it('dropped claim (no receipt after dropAfterMs) resyncs hinted channels and re-claims', async () => {

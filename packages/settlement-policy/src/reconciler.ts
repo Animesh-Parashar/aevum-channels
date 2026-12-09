@@ -113,15 +113,23 @@ export class TierReconciler {
       e = this.#transition(e, 'TRUSTED', { blockNumber: rc.blockNumber.toString(), blockHash: rc.blockHash, ...(claims.length ? { claims } : {}) })
     }
     // TRUSTED / VIRTUAL: detect rollback first, then upgrade monotonically.
-    const [canonical, t] = await Promise.all([chain.getBlockHash(BigInt(e.blockNumber!)), tiers.getTxTier(hash)])
-    const rolledBack =
-      canonical?.toLowerCase() !== e.blockHash?.toLowerCase() ||
-      t.tier === 'reorged' || t.tier === 'dropped' || t.tier === 'pending' ||
-      (t.blockHash !== undefined && t.blockHash.toLowerCase() !== e.blockHash?.toLowerCase())
+    // The canonical block hash at the recorded height decides: a block hash commits to its
+    // transactions, so the same hash means the tx is still included, whatever a tier lookup says.
+    // RPC errors throw out of this step (logged, retried next poll) and never count as a rollback.
+    const recorded = e.blockHash?.toLowerCase()
+    const canonical = (await chain.getBlockHash(BigInt(e.blockNumber!)))?.toLowerCase()
+    let rolledBack: boolean
+    if (canonical !== undefined) rolledBack = canonical !== recorded
+    else {
+      // No block at that height any more (chain rewound below it): confirm with the receipt.
+      const rc = await chain.getReceipt(hash)
+      rolledBack = !rc || rc.blockHash.toLowerCase() !== recorded
+    }
     if (rolledBack) {
       await this.#onLost(this.#transition(e, 'ROLLED_BACK', {}, 'warn'))
       return
     }
+    const t = await tiers.getTxTier(hash)
     const target = TIER_STATE[t.tier]
     if (target && STATE_RANK[target] > STATE_RANK[e.state]) this.#transition(e, target)
   }

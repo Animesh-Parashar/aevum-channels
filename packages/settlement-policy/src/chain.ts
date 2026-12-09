@@ -4,8 +4,17 @@
  * (contracts/out/x402BatchSettlement.sol/x402BatchSettlement.json) and a viem-backed
  * {@link ChainReader}.
  */
-import { decodeEventLog, type Hex, type Log, type PublicClient } from 'viem'
+import { BlockNotFoundError, decodeEventLog, TransactionReceiptNotFoundError, type Hex, type Log, type PublicClient } from 'viem'
 import type { ChainReader, SettlementEvent } from './types.ts'
+
+/** Maps viem's "not found" error to null and rethrows everything else. */
+const notFound =
+  (E: abstract new (...a: never[]) => Error) =>
+  (err: unknown): null => {
+    if (err instanceof E || (err instanceof Error && 'walk' in err && typeof (err as { walk: (f: (e: unknown) => boolean) => unknown }).walk === 'function' && (err as { walk: (f: (e: unknown) => boolean) => unknown }).walk(e => e instanceof E)))
+      return null
+    throw err
+  }
 
 const id = (name: string) => ({ name, type: 'bytes32', internalType: 'bytes32' }) as const
 const u128 = (name: string, indexed = false) => ({ name, type: 'uint128', indexed, internalType: 'uint128' }) as const
@@ -57,12 +66,14 @@ export function createViemChainReader(client: PublicClient, settlement: Hex): Ch
     client.readContract({ address: settlement, abi: settlementAbi, functionName, args: args as any, ...(blockTag ? { blockTag } : {}) }) as Promise<readonly [bigint, bigint | number]>
   return {
     getBlockNumber: () => client.getBlockNumber({ cacheTime: 0 }),
+    // null only when the node says the block / receipt does not exist; any other RPC error is
+    // rethrown, so a flaky read is retried on the next poll instead of looking like a rollback.
     async getBlockHash(blockNumber) {
-      const b = await client.getBlock({ blockNumber }).catch(() => null)
+      const b = await client.getBlock({ blockNumber }).catch(notFound(BlockNotFoundError))
       return b?.hash ?? null
     },
     async getReceipt(hash) {
-      const r = await client.getTransactionReceipt({ hash }).catch(() => null)
+      const r = await client.getTransactionReceipt({ hash }).catch(notFound(TransactionReceiptNotFoundError))
       if (!r) return null
       return { status: r.status, blockNumber: r.blockNumber, blockHash: r.blockHash, events: decodeSettlementLogs(r.logs, settlement) }
     },

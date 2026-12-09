@@ -26,9 +26,36 @@ export function makeClients(cfg: Pick<Config, 'chainId' | 'rpcUrl' | 'mode'>) {
     rpcUrls: { default: { http: [cfg.rpcUrl] } },
   })
   const publicClient = createPublicClient({ chain, transport: http(cfg.rpcUrl), pollingInterval: 250 }) as PublicClient
-  const walletFor = (pk: Hex) => createWalletClient({ account: privateKeyToAccount(pk), chain, transport: http(cfg.rpcUrl) })
+  const walletFor = (pk: Hex) => serializeSends(createWalletClient({ account: privateKeyToAccount(pk), chain, transport: http(cfg.rpcUrl) }))
   const rpc = <T>(method: string, params: unknown[] = []) => publicClient.request({ method: method as never, params: params as never }) as Promise<T>
   return { chain, publicClient, walletFor, rpc, rpcUrl: cfg.rpcUrl }
+}
+
+const sendQueues = new Map<string, Promise<unknown>>()
+
+/**
+ * Runs `fn` after every earlier send from the same address has been handed to the node.
+ * Several writers share one key (the upstream auto-claim/settle timers, demo buttons, the
+ * withdrawal watcher and the reconciler's re-claims); without this, two sends that start
+ * together read the same pending nonce and one of them fails with "nonce too low".
+ */
+export function serialSend<T>(address: string, fn: () => Promise<T>): Promise<T> {
+  const key = address.toLowerCase()
+  const run = (sendQueues.get(key) ?? Promise.resolve()).then(fn, fn)
+  sendQueues.set(key, run.catch(() => undefined))
+  return run
+}
+
+/** Wraps a wallet client so its sends go through the per-address queue. */
+export function serializeSends<W extends { account?: { address: string }; writeContract: (...a: never[]) => Promise<Hex>; sendTransaction: (...a: never[]) => Promise<Hex> }>(w: W): W {
+  const address = w.account?.address
+  if (!address) return w
+  const write = w.writeContract.bind(w) as (...a: unknown[]) => Promise<Hex>
+  const send = w.sendTransaction.bind(w) as (...a: unknown[]) => Promise<Hex>
+  return Object.assign(w, {
+    writeContract: (...a: unknown[]) => serialSend(address, () => write(...a)),
+    sendTransaction: (...a: unknown[]) => serialSend(address, () => send(...a)),
+  })
 }
 
 /** Returns the running chain id at `rpcUrl`, or undefined when nothing answers. */

@@ -21,3 +21,6 @@ data/
 # local runtime state written by demo servers / agents
 .aevum-state/
 *.log
+
+# test coverage reports
+coverage/
