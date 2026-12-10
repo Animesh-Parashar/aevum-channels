@@ -3,6 +3,8 @@
 x402 payment channels for AI agents on QDay Aevum. Built for QDay Aevum Builder Challenge #1.
 
 **Demo video (3 min, live on Aevum testnet):** https://youtu.be/53gZO-TQtjw
+**Hosted preview:** https://animesh-parashar.github.io/aevum-channels/ (overview, how it works and measured evidence; the live lab needs the demo server)
+**Run the whole demo:** `docker run --rm -p 8402:8402 -e DEMO_CONTROLS=1 ghcr.io/animesh-parashar/aevum-channels:latest`, then open http://127.0.0.1:8402 (a local fork of Aevum testnet, no keys needed; see [docs/DOCKER.md](docs/DOCKER.md))
 
 An agent pays for hundreds of API requests and the chain sees three transactions: one deposit, one claim and one settle. This holds for one channel, one payer and one receiver, when the deposit covers all the requests and the server claims and settles once at the end. Each request is paid with an off-chain signed voucher. The server checks that voucher in milliseconds. Settlement is a later on-chain transaction.
 

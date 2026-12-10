@@ -13,6 +13,8 @@ async function pickTransport(): Promise<Transport> {
     const fixture = (await import('./mock/fixture.json')).default as unknown as Fixture
     return mockTransport(fixture, { speed: Number(q.get('speed') ?? 1) || 1 })
   }
+  // Hosted static preview (GitHub Pages build): no demo server behind this page.
+  if (import.meta.env.VITE_STATIC === '1') return (await import('./lib/staticTransport')).staticTransport()
   return liveTransport()
 }
 

@@ -7,6 +7,7 @@ import { ChainTiers, DecisionLog, RequestLog, TxTable } from './components/logs'
 import { OrdinaryRequest } from './components/OrdinaryRequest'
 import { AddressLink, Amount, Badge, LabContext, MockTag, TxLink } from './components/primitives'
 import { SettlementMachine } from './components/SettlementMachine'
+import { StaticLab } from './components/StaticLab'
 import { formatInt, formatMs, formatTime } from './lib/format'
 import { getDemoToken, setDemoToken, type PostResult, type Transport } from './lib/transport'
 import type { Decision, OnchainTx } from './lib/types'
@@ -109,7 +110,12 @@ export function App({ transport }: { transport: Transport }) {
             <NextTab current="evidence" />
           </TabPanel>
         )}
-        {tab === 'lab' && (
+        {tab === 'lab' && transport.static && (
+          <TabPanel id="lab" label="Lab">
+            <StaticLab />
+          </TabPanel>
+        )}
+        {tab === 'lab' && !transport.static && (
           <TabPanel id="lab" label="Lab">
             <section className="lab" aria-labelledby="lab-title">
               <div className="lab-head">
@@ -674,6 +680,7 @@ function MetaItem({ k, children }: { k: string; children: ReactNode }) {
 function ConnBadge({ conn }: { conn: string }) {
   if (conn === 'open') return <Badge tone="ok">connected</Badge>
   if (conn === 'mock') return <Badge tone="warn">mock replay</Badge>
+  if (conn === 'static') return <Badge>static preview</Badge>
   if (conn === 'reconnecting') return <Badge tone="warn">reconnecting…</Badge>
   return <Badge>connecting…</Badge>
 }

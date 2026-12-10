@@ -10,6 +10,7 @@ export const REPO_URL = 'https://github.com/Animesh-Parashar/aevum-channels'
 export function connLabel(conn: string): string {
   if (conn === 'open') return 'live'
   if (conn === 'mock') return 'mock replay'
+  if (conn === 'static') return 'static preview'
   if (conn === 'reconnecting') return 'reconnecting'
   return 'connecting'
 }

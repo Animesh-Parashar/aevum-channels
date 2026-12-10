@@ -40,6 +40,9 @@ RUN cd contracts && forge build \
 FROM ${NODE_IMAGE} AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tini \
  && rm -rf /var/lib/apt/lists/*
+# Prefer IPv4: Docker networks often have no IPv6 while DNS lists AAAA records first, which makes every
+# anvil fork read wait on a failing IPv6 connect (anvil and node both resolve through getaddrinfo).
+RUN echo 'precedence ::ffff:0:0/96  100' >> /etc/gai.conf
 COPY --from=foundry /opt/foundry/bin/anvil /opt/foundry/bin/cast /usr/local/bin/
 WORKDIR /app
 COPY --from=build /app /app
@@ -52,7 +55,8 @@ ENV NODE_ENV=production \
     MODE=fork \
     STATE_DIR=/state/server \
     AGENT_STATE_DIR=/state/agent-cli \
-    WEB_DIST=/app/apps/web/dist
+    WEB_DIST=/app/apps/web/dist \
+    NODE_OPTIONS=--dns-result-order=ipv4first
 EXPOSE 8402
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "apps/server/src/main.ts"]

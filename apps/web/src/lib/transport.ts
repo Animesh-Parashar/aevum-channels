@@ -6,7 +6,7 @@
  */
 import type { Bench, DemoAction, DemoResponse, LabConfig, LabEvent, LabStatus } from './types'
 
-export type ConnState = 'connecting' | 'open' | 'reconnecting' | 'mock'
+export type ConnState = 'connecting' | 'open' | 'reconnecting' | 'mock' | 'static'
 
 export interface PostResult {
   /** HTTP status (0 = network error). */
@@ -23,6 +23,8 @@ export interface QuoteProbe {
 
 export interface Transport {
   readonly mock: boolean
+  /** Hosted static preview (no demo server): the Lab tab shows how to run it live instead. */
+  readonly static?: boolean
   getConfig(): Promise<LabConfig>
   getStatus(): Promise<LabStatus>
   /** `GET /api/bench`: the measured results behind bench/RESULTS.md. */

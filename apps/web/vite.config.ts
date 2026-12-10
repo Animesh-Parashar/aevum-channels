@@ -8,6 +8,8 @@ import react from '@vitejs/plugin-react'
 const apiTarget = process.env.AEVUM_API_URL ?? `http://localhost:${process.env.AEVUM_API_PORT ?? '8787'}`
 
 export default defineConfig({
+  // GitHub Pages serves the static preview under /<repo>/ (set by the Pages workflow).
+  base: process.env.PAGES_BASE ?? '/',
   plugins: [react()],
   server: {
     port: Number(process.env.WEB_PORT ?? 5173),

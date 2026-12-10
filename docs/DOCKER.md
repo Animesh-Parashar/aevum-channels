@@ -23,6 +23,21 @@ compose file itself was not run, because Docker Compose was not installed on the
   and at run time (the anvil fork reads state from `https://rpc-test.qday.info`).
 - About 6 GB of RAM for the build (`@x402/evm`'s type build is memory hungry; x402 packages are built one at a time).
 
+## One command (published image)
+
+```sh
+docker run --rm -p 8402:8402 -e DEMO_CONTROLS=1 ghcr.io/animesh-parashar/aevum-channels:latest
+# open http://127.0.0.1:8402
+```
+
+The image is built and published by `.github/workflows/docker.yml`. In one container the server starts its own
+anvil, forked from `https://rpc-test.qday.info`, deploys the contracts on the fork and serves the lab. The first
+start reads state from the public Aevum RPC and can take a few minutes when that RPC is slow; anvil retries
+fork reads (`--timeout 45000 --retries 10`) and the server waits up to `ANVIL_START_TIMEOUT_S` (default 180 s).
+The image prefers IPv4 (`/etc/gai.conf`, `--dns-result-order=ipv4first`), because Docker networks often lack
+IPv6 while the RPC's DNS lists IPv6 addresses first. `DEMO_CONTROLS=1` is safe here: on the fork only anvil's
+public dev keys sign, on chain id 440050.
+
 ## Local fork demo (default)
 
 ```sh
