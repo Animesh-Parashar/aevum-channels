@@ -2,6 +2,8 @@
 
 x402 payment channels for AI agents on QDay Aevum. Built for QDay Aevum Builder Challenge #1.
 
+**Demo video (3 min, live on Aevum testnet):** https://youtu.be/53gZO-TQtjw
+
 An agent pays for hundreds of API requests and the chain sees three transactions: one deposit, one claim and one settle. This holds for one channel, one payer and one receiver, when the deposit covers all the requests and the server claims and settles once at the end. Each request is paid with an off-chain signed voucher. The server checks that voucher in milliseconds. Settlement is a later on-chain transaction.
 
 ## The problem

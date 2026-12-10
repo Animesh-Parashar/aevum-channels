@@ -81,7 +81,7 @@ Both fixes come with regression tests. The fork rollback demo gives the same res
 - `initiateWithdraw`: [0xd4cf999e…](https://explorer-test.qday.info/tx/0xd4cf999e1ef31b1718ff922492bdf31cd24f3fd2559aa0ed62577cd104ae766c), and the claim the watcher triggered: [0x16650aae…](https://explorer-test.qday.info/tx/0x16650aae116f053155b6412160a885056a5428584e0e8293197889101f926383)
 - Timed withdrawal finalized after the 2 h delay: [0xc70117b0…](https://explorer-test.qday.info/tx/0xc70117b06a8863d8e63c09ee74f39129e24c59d4e2bad85f12e7fbe33f053a6c). The payer received only the unclaimed remainder: 812,677 = 835,593 requested − 22,916 claimed by the watcher.
 - Observed finality of the claim (`bench/results/testnet-finality.json`): virtual within 29.5 min, verified within 87.4 min.
-- Demo video: VIDEO_LINK (3 min, narrated, subtitles; a live testnet run: claim [0xf69f9feb…](https://explorer-test.qday.info/tx/0xf69f9feb9a78d77c55e7cf504afcbafd51c75c7357c1daf321e0e1b4cef8971c), settle [0xf6bd2043…](https://explorer-test.qday.info/tx/0xf6bd20432784290942fe6bbf6b2189e0ad848640212d7d9eb7b68a1d5054fa7a))
+- Demo video: https://youtu.be/53gZO-TQtjw (3 min, narrated, subtitles; a live testnet run: claim [0xf69f9feb…](https://explorer-test.qday.info/tx/0xf69f9feb9a78d77c55e7cf504afcbafd51c75c7357c1daf321e0e1b4cef8971c), settle [0xf6bd2043…](https://explorer-test.qday.info/tx/0xf6bd20432784290942fe6bbf6b2189e0ad848640212d7d9eb7b68a1d5054fa7a))
 - Public repository: https://github.com/Animesh-Parashar/aevum-channels (reproducible demo: `docs/DOCKER.md`)
 - Benchmarks: [bench/RESULTS.md](bench/RESULTS.md) and `bench/results/*.json`
 - Fork demos: `scripts/lifecycle-fork.result.json`, `scripts/policy-demo-fork.result.json`
