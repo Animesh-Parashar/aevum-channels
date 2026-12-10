@@ -28,6 +28,7 @@ x402 already has a batching scheme upstream: `batch-settlement`, cumulative-vouc
   - claims immediately when a payer starts a withdrawal;
   - pauses deposits near a withdrawal deadline;
   - caps provisional credit.
+- **Web app:** a landing page (overview, how it works, measured evidence) and a live lab that runs the whole lifecycle against the testnet deployment.
 - **Evidence:**
   - an invariant suite (5 invariants);
   - 8 fork tests against the real tUSD8;
@@ -52,7 +53,16 @@ x402 already has a batching scheme upstream: `batch-settlement`, cumulative-vouc
 - **Withdrawal watcher:** it claimed about 15 s after `initiateWithdraw`.
 - **Rollback (fork only):** a claim rolled back on a fork cost the receiver 10,950 base units with the upstream server alone, and 0 with our policy. We have never seen Aevum roll back trusted state.
 
+**How this differs from other voucher entries:** some entries in this challenge define their own x402 schemes. For example, Aevum Clearing House nets payments multilaterally with its own `ach-deferred` scheme and contract. Aevum Channels instead brings x402's *published* `batch-settlement` scheme and its upstream contract (audited for the upstream build) to Aevum. It also adds the part that is specific to Aevum: settlement that follows trusted, virtual and verified finality and repairs a rolled-back claim.
+
 **Interop:** this uses the x402 v2 `batch-settlement` wire format. It works with the upstream x402 SDK plus our deployment-registry patch. An unmodified client cannot work, because the contract address is bound into the channel id, the voucher domain and the ERC-3009 `to` field.
+
+**Found while recording the demo, and fixed:**
+
+- After a server restart, a failed RPC read made the policy mark a confirmed claim as rolled back. Rollback is now decided by the canonical block hash at the claim's height, and RPC errors are retried.
+- A manual claim could race the scheduled claim from the same key and fail with "nonce too low". Sends from one key now go through a queue.
+
+Both fixes come with regression tests. The fork rollback demo gives the same result as before.
 
 **Limits:**
 
@@ -71,6 +81,7 @@ x402 already has a batching scheme upstream: `batch-settlement`, cumulative-vouc
 - `initiateWithdraw`: [0xd4cf999e…](https://explorer-test.qday.info/tx/0xd4cf999e1ef31b1718ff922492bdf31cd24f3fd2559aa0ed62577cd104ae766c), and the claim the watcher triggered: [0x16650aae…](https://explorer-test.qday.info/tx/0x16650aae116f053155b6412160a885056a5428584e0e8293197889101f926383)
 - Timed withdrawal finalized after the 2 h delay: [0xc70117b0…](https://explorer-test.qday.info/tx/0xc70117b06a8863d8e63c09ee74f39129e24c59d4e2bad85f12e7fbe33f053a6c). The payer received only the unclaimed remainder: 812,677 = 835,593 requested − 22,916 claimed by the watcher.
 - Observed finality of the claim (`bench/results/testnet-finality.json`): virtual within 29.5 min, verified within 87.4 min.
+- Demo video: VIDEO_LINK (3 min, narrated, subtitles; a live testnet run: claim [0xf69f9feb…](https://explorer-test.qday.info/tx/0xf69f9feb9a78d77c55e7cf504afcbafd51c75c7357c1daf321e0e1b4cef8971c), settle [0xf6bd2043…](https://explorer-test.qday.info/tx/0xf6bd20432784290942fe6bbf6b2189e0ad848640212d7d9eb7b68a1d5054fa7a))
 - Public repository: https://github.com/Animesh-Parashar/aevum-channels (reproducible demo: `docs/DOCKER.md`)
 - Benchmarks: [bench/RESULTS.md](bench/RESULTS.md) and `bench/results/*.json`
 - Fork demos: `scripts/lifecycle-fork.result.json`, `scripts/policy-demo-fork.result.json`
