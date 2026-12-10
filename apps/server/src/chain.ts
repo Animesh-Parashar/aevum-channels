@@ -79,22 +79,31 @@ export async function ensureAnvil(cfg: Config, c: Clients): Promise<{ proc?: Chi
   // Fork reads go to the public Aevum RPC, which can be slow: allow long requests and retry them.
   const args = ['--fork-url', cfg.forkUpstream, '--hardfork', 'shanghai', '--chain-id', String(cfg.chainId), '--port', port, '--silent', '--timeout', '45000', '--retries', '10']
   if (process.env.ANVIL_BLOCK_TIME) args.push('--block-time', process.env.ANVIL_BLOCK_TIME)
-  const proc = spawn('anvil', args, { env: { ...process.env, PATH: `${process.env.PATH}:${foundryBin}:${join(process.env.HOME ?? '', '.foundry/bin')}` }, stdio: ['ignore', 'ignore', 'pipe'] })
-  let exited = false
-  let spawnError: string | undefined
-  let stderr = ''
-  proc.stderr?.on('data', (d: Buffer) => (stderr = (stderr + d.toString()).slice(-2000)))
-  proc.once('exit', () => (exited = true))
-  proc.once('error', err => ((exited = true), (spawnError = err.message)))
-  // Forking reads remote state; on slow links that takes a while (default 3 min, ANVIL_START_TIMEOUT_S).
-  const tries = Math.max(1, Number(process.env.ANVIL_START_TIMEOUT_S ?? 180) * 2)
-  for (let i = 0; i < tries && !exited; i++) {
-    if ((await probe(c)) === cfg.chainId) return { proc, started: true }
-    await new Promise(r => setTimeout(r, 500))
+  const env = { ...process.env, PATH: `${process.env.PATH}:${foundryBin}:${join(process.env.HOME ?? '', '.foundry/bin')}` }
+  // Forking reads remote state from the public RPC, which can be slow or drop requests. anvil exits when its
+  // first fork read fails, so start it again until the deadline (default 5 min, ANVIL_START_TIMEOUT_S).
+  const deadline = Date.now() + Math.max(1, Number(process.env.ANVIL_START_TIMEOUT_S ?? 300)) * 1000
+  let why = ''
+  for (let attempt = 1; Date.now() < deadline; attempt++) {
+    const proc = spawn('anvil', args, { env, stdio: ['ignore', 'ignore', 'pipe'] })
+    let exited = false
+    let spawnError: string | undefined
+    let stderr = ''
+    proc.stderr?.on('data', (d: Buffer) => (stderr = (stderr + d.toString()).slice(-2000)))
+    proc.once('exit', () => (exited = true))
+    proc.once('error', err => ((exited = true), (spawnError = err.message)))
+    while (!exited && Date.now() < deadline) {
+      if ((await probe(c)) === cfg.chainId) return { proc, started: true }
+      await new Promise(r => setTimeout(r, 500))
+    }
+    proc.kill()
+    if (spawnError) throw new Error(`anvil did not start: ${spawnError} (is foundry installed?)`)
+    why = stderr.trim().split('\n').filter(Boolean).slice(-3).join(' | ')
+    if (Date.now() < deadline) {
+      console.warn(`anvil fork attempt ${attempt} failed${why ? `: ${why}` : ''}; retrying`)
+      await new Promise(r => setTimeout(r, 3000))
+    }
   }
-  proc.kill()
-  if (spawnError) throw new Error(`anvil did not start: ${spawnError} (is foundry installed?)`)
-  const why = stderr.trim().split('\n').filter(Boolean).slice(-3).join(' | ')
   throw new Error(`anvil could not fork ${cfg.forkUpstream}${why ? `: ${why}` : ''} (is the Aevum RPC reachable? retry, or set FORK_UPSTREAM_RPC)`)
 }
 

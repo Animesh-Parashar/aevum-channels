@@ -33,7 +33,7 @@ docker run --rm -p 8402:8402 -e DEMO_CONTROLS=1 ghcr.io/animesh-parashar/aevum-c
 The image is built and published by `.github/workflows/docker.yml`. In one container the server starts its own
 anvil, forked from `https://rpc-test.qday.info`, deploys the contracts on the fork and serves the lab. The first
 start reads state from the public Aevum RPC and can take a few minutes when that RPC is slow; anvil retries
-fork reads (`--timeout 45000 --retries 10`) and the server waits up to `ANVIL_START_TIMEOUT_S` (default 180 s).
+fork reads (`--timeout 45000 --retries 10`) and the server restarts anvil after a failed fork read until `ANVIL_START_TIMEOUT_S` (default 300 s).
 The image prefers IPv4 (`/etc/gai.conf`, `--dns-result-order=ipv4first`), because Docker networks often lack
 IPv6 while the RPC's DNS lists IPv6 addresses first. `DEMO_CONTROLS=1` is safe here: on the fork only anvil's
 public dev keys sign, on chain id 440050.
