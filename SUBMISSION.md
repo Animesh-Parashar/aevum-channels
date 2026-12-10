@@ -1,92 +1,116 @@
-# Aevum Channels: DoraHacks submission
+# Aevum Channels
 
-**Track:** QDay Aevum Builder Challenge #1
+**Pay per request. Settle in batches.** x402 payment channels for AI agents on QDay Aevum: an agent deposits tUSD8 once, pays every API request with an off-chain signed voucher, and the provider settles hundreds of requests in a single claim, with a settlement policy built for Aevum's finality.
 
-## Summary
+https://youtu.be/53gZO-TQtjw
 
-With standard x402, every paid API request is its own on-chain transaction. On Aevum that costs about 103k gas for the first payment to a payee and about 86k for each one after that [F, with receipt parity R].
+- **Hosted preview:** https://animesh-parashar.github.io/aevum-channels/
+- **Source code:** https://github.com/Animesh-Parashar/aevum-channels
+- **Run the full demo:** `docker run --rm -p 8402:8402 -e DEMO_CONTROLS=1 ghcr.io/animesh-parashar/aevum-channels:latest`, then open http://127.0.0.1:8402
 
-x402 already has a batching scheme upstream: `batch-settlement`, cumulative-voucher payment channels by x402-foundation/Coinbase, Apache-2.0. It could not run on Aevum for three reasons:
+## The problem
 
-- Aevum is a Shanghai EVM. The contract uses transient storage, and its OpenZeppelin dependency uses `mcopy`.
+QDay is built for AI agents that pay per request, and x402 is the standard way to do that over HTTP: the API answers `402 Payment Required`, the agent signs a payment and repeats the call. With x402's default `exact` scheme, **every paid request is its own on-chain token transfer**. On Aevum that is about 103k gas for the first payment to a provider and about 86k for each one after. An agent that calls an API a thousand times sends a thousand transactions.
+
+x402 already has an answer upstream: the `batch-settlement` scheme, payment channels with cumulative vouchers, written by the x402 Foundation and Coinbase and audited by Cantina. But it **could not run on Aevum**:
+
+- Aevum is a Shanghai EVM. The contract uses transient storage, and its OpenZeppelin dependency uses `mcopy`; neither exists on Aevum.
 - Aevum has no Permit2.
-- The SDK hard-codes canonical CREATE2 addresses into the channel id, the voucher domain and the ERC-3009 `to` field.
+- The SDK hard-codes the canonical contract addresses into the channel id, the voucher signature domain and the deposit authorization, so a deployment at any other address is rejected.
 
-**What we built:**
+Aevum also brings a problem of its own. A transaction is *trusted* within about a second, but only *virtual* after about 30 minutes (batch posted to L1) and *verified* after 75 to 96 minutes (ZK proof checked on L1). A provider that treats a trusted claim as final, and serves more requests on that basis, can lose money if the trusted state is rolled back.
 
-- **Aevum build of the upstream contract**, with 4 changes and its monetary logic unchanged:
-  - the Shanghai EVM target;
-  - a storage-based reentrancy guard;
-  - OpenZeppelin v5.3.0;
-  - `recover` in place of `recoverCalldata`.
+## How it works
 
-  We deployed it to Aevum testnet with CREATE2 and checked the deployed bytecode against a local build.
-- **SDK deployment-registry patch.** The x402 SDK uses the Aevum addresses, and every other chain keeps the canonical ones. It adds 218 lines and removes 54 across 18 `@x402/evm` source files, with 13 unit tests.
-- **Finality-aware settlement policy.** This part is original. Aevum's verified finality takes about 75–96 min. The policy:
-  - journals every transaction and tracks it through the trusted, virtual and verified tiers;
-  - re-claims when a claim is rolled back, which closes a gap in the upstream server;
-  - claims immediately when a payer starts a withdrawal;
-  - pauses deposits near a withdrawal deadline;
-  - caps provisional credit.
-- **Web app:** a landing page (overview, how it works, measured evidence) and a live lab that runs the whole lifecycle against the testnet deployment.
-- **Evidence:**
-  - an invariant suite (5 invariants);
-  - 8 fork tests against the real tUSD8;
-  - a demo server, an agent CLI and a web payment lab;
-  - a benchmark harness with labelled results;
-  - a bytecode verification tool.
+1. **Deposit once.** The agent locks tUSD8 in the channel contract with one gasless ERC-3009 deposit.
+2. **Pay with vouchers.** Each request is answered with HTTP 402. The agent retries with an EIP-712 voucher that says "you may claim up to X in total". The server checks the signature locally and serves the request. No transaction is sent.
+3. **Claim in one transaction.** The provider submits only the latest voucher. One `claimWithSignature` covers every request since the last claim, and the contract refuses anything above the signed ceiling.
+4. **Settle.** `settle` pays the claimed amount to the receiver. Unused escrow goes back to the agent through a cooperative refund or a timed withdrawal.
+5. **Follow Aevum's finality.** Our settlement policy journals every claim and settle, tracks each one through the trusted, virtual and verified tiers, and repairs the record if a claim disappears.
 
-**Result on Aevum testnet:**
+For one channel whose deposit covers the requests, the chain sees **three transactions for any number of requests**: deposit, claim and settle.
 
-- **Requests:** 300 paid requests, with no on-chain transactions while they ran.
-- **Settlement:** three transactions in total, 317,251 gas [X]:
+## Key features
 
-  | Tx | Gas |
-  |---|---:|
-  | deposit | 161,266 [R] |
-  | claim | 79,806 [R] |
-  | settle | 76,179 [R] |
+**For API providers (the server)**
 
-  The receiver got 164,407 base units. This holds for one channel, a deposit that covers the requests, and one claim and one settle at the end.
-- **Speed:** server-side voucher handling takes 8.98 ms at p50. Settlement is a later on-chain transaction.
-- **Over-claim:** a claim above the agent's signed ceiling reverted with `ClaimExceedsCeiling`. This was simulated on testnet, not broadcast.
-- **Withdrawal watcher:** it claimed about 15 s after `initiateWithdraw`.
-- **Rollback (fork only):** a claim rolled back on a fork cost the receiver 10,950 base units with the upstream server alone, and 0 with our policy. We have never seen Aevum roll back trusted state.
+- Accept x402 payments on Aevum with the standard `batch-settlement` scheme, through the upstream x402 Express middleware.
+- Automatic claim and settle on a schedule, or on demand.
+- **Finality-aware settlement policy** (our original work):
+  - tracks every transaction through trusted, virtual and verified, using Aevum's `zkevm_*` RPCs;
+  - detects a rolled-back claim from the canonical block hash, lowers the channel record to the on-chain value and claims again;
+  - **withdrawal watcher**: when an agent starts a timed withdrawal, the server claims everything it is owed at once, so the provider is paid before the funds can leave;
+  - **deadline guard**: pauses new deposits when a withdrawal could finalize before the server's claim is safe;
+  - **provisional credit cap**: limits how much can be served against deposits that are not yet final;
+  - a decision log that explains every action.
 
-**How this differs from other voucher entries:** some entries in this challenge define their own x402 schemes. For example, Aevum Clearing House nets payments multilaterally with its own `ach-deferred` scheme and contract. Aevum Channels instead brings x402's *published* `batch-settlement` scheme and its upstream contract (audited for the upstream build) to Aevum. It also adds the part that is specific to Aevum: settlement that follows trusted, virtual and verified finality and repairs a rolled-back claim.
+**For agents (the payer)**
 
-**Interop:** this uses the x402 v2 `batch-settlement` wire format. It works with the upstream x402 SDK plus our deployment-registry patch. An unmodified client cannot work, because the contract address is bound into the channel id, the voucher domain and the ERC-3009 `to` field.
+- Pay any number of requests with one deposit, with no per-request gas.
+- A delegated signing key can pay, and can also start and finish a withdrawal, so the agent never depends on the provider to get unused funds back.
+- Recovery: an agent that loses its local state rebuilds its running total from the server and keeps paying.
 
-**Found while recording the demo, and fixed:**
+**For everyone**
 
-- After a server restart, a failed RPC read made the policy mark a confirmed claim as rolled back. Rollback is now decided by the canonical block hash at the claim's height, and RPC errors are retried.
-- A manual claim could race the scheduled claim from the same key and fail with "nonce too low". Sends from one key now go through a queue.
+- **Web app:**
+  - **Overview:** a replay of the real testnet run.
+  - **How it works:** an animated diagram of the four steps.
+  - **Evidence:** measured gas and the real testnet receipts.
+  - **Live lab:** drives the whole lifecycle against the deployed contracts, step by step.
+- **Agent CLI** for scripted runs.
+- **One-command Docker demo** on a local fork of Aevum testnet, with no keys needed.
 
-Both fixes come with regression tests. The fork rollback demo gives the same result as before.
+## Measured on Aevum testnet
 
-**Limits:**
+| | |
+|---|---|
+| Paid requests in one run | **300**, with **0** on-chain transactions while they were served |
+| Settlement | **3 transactions, 317,251 gas**: deposit 161,266, claim 79,806, settle 76,179 |
+| Same 300 requests with x402 `exact` | about 25.8M gas (300 transfers) |
+| Break-even against `exact` | **4 requests** |
+| At 1,000 requests | about **271× less gas** (extrapolated from measured per-transaction gas) |
+| Server-side voucher handling | 8.98 ms p50, 10.93 ms p95 (request handling, not settlement) |
+| Claim finality observed | virtual within 29.5 min, verified within 87.4 min |
+| Over-claim attempt | reverted with `ClaimExceedsCeiling` |
+| Withdrawal watcher | claimed about 15 s after the agent's `initiateWithdraw` |
+| Timed withdrawal after 2 h | the agent received exactly the unclaimed remainder |
 
-- **Audits:** our changes, the SDK patch and the policy are not audited. The Cantina audits cover only the upstream build.
-- **Locked deposit:** the deposit stays locked for the life of the channel.
-- **Testnet only:** state is kept in local files.
+On a local fork we also replayed a rolled-back claim. The upstream server alone lost the 10,950 base units it had served; with our policy the loss was zero.
 
-## Evidence
+## What is upstream and what is ours
 
-- Repository: README, [docs/UPSTREAM_DIFF.md](docs/UPSTREAM_DIFF.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURITY.md)
-- Settlement contract: [0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1](https://explorer-test.qday.info/address/0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1) ([deploy tx](https://explorer-test.qday.info/tx/0x43c167071cc6006b3e40c00a3bf6788f32cbb676cf0abaa43783abccba7d3192))
-- Collector: [0xa2Cf7B5dc30D544416052F98515ca9Fd04d40be4](https://explorer-test.qday.info/address/0xa2Cf7B5dc30D544416052F98515ca9Fd04d40be4) ([deploy tx](https://explorer-test.qday.info/tx/0x70becc59122dd7e5a361a743a47c7d0d1d4c8090b4c349304fb99ea09c8181ba))
-- Deposit: [0x0b6191cd…](https://explorer-test.qday.info/tx/0x0b6191cd2bdb761c273f6f1a24503af1172e0745298dbca8efb73f790195fa36)
-- Claim for all 300 requests: [0x40873d07…](https://explorer-test.qday.info/tx/0x40873d070371c78b407e7eec708d45973caae777daaaa5bb46e7b6d7ca57cb9a)
-- Settle: [0x4f7ccd96…](https://explorer-test.qday.info/tx/0x4f7ccd963122f15b57def6bbb5b758e85b1808f2330b2982303364afe8d3020e)
-- `initiateWithdraw`: [0xd4cf999e…](https://explorer-test.qday.info/tx/0xd4cf999e1ef31b1718ff922492bdf31cd24f3fd2559aa0ed62577cd104ae766c), and the claim the watcher triggered: [0x16650aae…](https://explorer-test.qday.info/tx/0x16650aae116f053155b6412160a885056a5428584e0e8293197889101f926383)
-- Timed withdrawal finalized after the 2 h delay: [0xc70117b0…](https://explorer-test.qday.info/tx/0xc70117b06a8863d8e63c09ee74f39129e24c59d4e2bad85f12e7fbe33f053a6c). The payer received only the unclaimed remainder: 812,677 = 835,593 requested − 22,916 claimed by the watcher.
-- Observed finality of the claim (`bench/results/testnet-finality.json`): virtual within 29.5 min, verified within 87.4 min.
-- Demo video: https://youtu.be/53gZO-TQtjw (3 min, narrated, subtitles; a live testnet run: claim [0xf69f9feb…](https://explorer-test.qday.info/tx/0xf69f9feb9a78d77c55e7cf504afcbafd51c75c7357c1daf321e0e1b4cef8971c), settle [0xf6bd2043…](https://explorer-test.qday.info/tx/0xf6bd20432784290942fe6bbf6b2189e0ad848640212d7d9eb7b68a1d5054fa7a))
-- Hosted preview: https://animesh-parashar.github.io/aevum-channels/
-- Docker image: `docker run --rm -p 8402:8402 -e DEMO_CONTROLS=1 ghcr.io/animesh-parashar/aevum-channels:latest`, then http://127.0.0.1:8402
-- Public repository: https://github.com/Animesh-Parashar/aevum-channels (reproducible demo: `docs/DOCKER.md`)
-- Benchmarks: [bench/RESULTS.md](bench/RESULTS.md) and `bench/results/*.json`
-- Fork demos: `scripts/lifecycle-fork.result.json`, `scripts/policy-demo-fork.result.json`
-- Deployment record: `deployments/aevum-testnet.json`
+- **Upstream (x402 Foundation / Coinbase, Apache-2.0):** the `x402BatchSettlement` and deposit-collector contracts, the x402 protocol and the TypeScript SDK. Upstream build audited by Cantina.
+- **Aevum port (ours):** four build changes to the contract, with its money logic unchanged: Shanghai EVM target, a storage-based reentrancy guard, OpenZeppelin v5.3.0, and `ECDSA.recover`. Plus a deployment-registry patch so the SDK uses the Aevum addresses while every other chain keeps the canonical ones (18 files, 13 unit tests).
+- **New (ours):** the finality-aware settlement policy, the finality tracker, the demo server, the agent CLI, the web app, the benchmark harness and the bytecode verification tool.
 
-Labels: [R] Aevum testnet receipt · [F] anvil fork of Aevum · [X] arithmetic over [R] and [F] values.
+Because it uses x402's *published* scheme rather than a new one, an x402 server or agent on Aevum gets channels from the same SDK it already uses (with the registry patch); no custom protocol is involved.
+
+## Tech stack
+
+- **Chain:** QDay Aevum testnet (chain 44005, Shanghai EVM), tUSD8 (EIP-3009), Aevum `zkevm_*` finality RPCs
+- **Contracts:** Solidity 0.8.28, Foundry 1.10.1 (forge, anvil, cast), OpenZeppelin 5.3.0, CREATE2 deployment
+- **Payments:** x402 v2 `batch-settlement` (`@x402/core`, `@x402/evm`, `@x402/express`, `@x402/fetch` 2.33.0), EIP-712 vouchers
+- **Server and policy:** TypeScript, Node.js 24, Express, viem
+- **Web:** React 19, Vite
+- **Testing:** Foundry unit, fork and invariant tests; vitest
+- **Delivery:** Docker, GitHub Actions, GitHub Pages, GitHub Container Registry
+
+## Hackathon requirements
+
+| Requirement | Where |
+|---|---|
+| Smart contract on Aevum testnet | Settlement [0x0eC31eb3…24cf1](https://explorer-test.qday.info/address/0x0eC31eb38E286EaD18B09efDea2F0a3ed7E24cf1), collector [0xa2Cf7B5d…40be4](https://explorer-test.qday.info/address/0xa2Cf7B5dc30D544416052F98515ca9Fd04d40be4) |
+| Uses tUSD8 | Every deposit, claim and settle moves tUSD8 |
+| End-to-end flow | Deposit [0x0b6191cd…](https://explorer-test.qday.info/tx/0x0b6191cd2bdb761c273f6f1a24503af1172e0745298dbca8efb73f790195fa36) → 300 vouchers → claim [0x40873d07…](https://explorer-test.qday.info/tx/0x40873d070371c78b407e7eec708d45973caae777daaaa5bb46e7b6d7ca57cb9a) → settle [0x4f7ccd96…](https://explorer-test.qday.info/tx/0x4f7ccd963122f15b57def6bbb5b758e85b1808f2330b2982303364afe8d3020e) |
+| Interface | Web app and live lab, agent CLI |
+| Verified source | Explorer source verification is not available on Aevum yet; the deployed bytecode matches a local build of the published source, except constructor-set immutables (`tools/verify-deployment.py`) |
+| Open-source code | https://github.com/Animesh-Parashar/aevum-channels (Apache-2.0) |
+| Live deployment | https://animesh-parashar.github.io/aevum-channels/ and the Docker image above |
+| Demo | https://youtu.be/53gZO-TQtjw (live run on testnet: claim [0xf69f9feb…](https://explorer-test.qday.info/tx/0xf69f9feb9a78d77c55e7cf504afcbafd51c75c7357c1daf321e0e1b4cef8971c), settle [0xf6bd2043…](https://explorer-test.qday.info/tx/0xf6bd20432784290942fe6bbf6b2189e0ad848640212d7d9eb7b68a1d5054fa7a)) |
+| Documentation | README, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/UPSTREAM_DIFF.md`, `bench/RESULTS.md` |
+
+## Limits
+
+- Our contract changes, the SDK patch and the policy are not audited; the Cantina audits cover the upstream build only.
+- The deposit stays locked while the channel is open.
+- Testnet only. Server state is kept in local files.
